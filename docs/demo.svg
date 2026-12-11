@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="585" viewBox="0 0 880 585" role="img" aria-label="NuGetDoctor CLI Terminal Demo">
+  <defs>
+    <style>
+      .bg { fill: #0d1117; }
+      .chrome { fill: #161b22; }
+      .border { fill: none; stroke: #30363d; stroke-width: 1.5; }
+      .mono { font-family: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace; font-size: 13px; }
+      .title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12.5px; fill: #8b949e; font-weight: 600; }
+      .prompt { fill: #58a6ff; font-weight: 700; }
+      .cmd { fill: #f0f6fc; font-weight: 600; }
+      .dim { fill: #8b949e; }
+      .white { fill: #e6edf3; }
+      .cyan { fill: #39c5cf; font-weight: 700; }
+      .red { fill: #f85149; font-weight: 700; }
+      .yellow { fill: #d29922; font-weight: 700; }
+      .blue { fill: #58a6ff; font-weight: 700; }
+      .green { fill: #3fb950; font-weight: 700; }
+      .box-red { fill: none; stroke: #f85149; stroke-width: 1.2; }
+      .box-dim { fill: none; stroke: #30363d; stroke-width: 1; }
+    </style>
+  </defs>
+
+  <!-- Outer Terminal Window -->
+  <rect x="1" y="1" width="878" height="583" rx="12" class="bg"/>
+  <path d="M1 13 Q1 1 13 1 L867 1 Q879 1 879 13 L879 38 L1 38 Z" class="chrome"/>
+  <rect x="1" y="1" width="878" height="583" rx="12" class="border"/>
+  <line x1="1" y1="38" x2="879" y2="38" stroke="#30363d" stroke-width="1"/>
+
+  <!-- Window Traffic Lights -->
+  <circle cx="22" cy="20" r="6" fill="#ff5f56"/>
+  <circle cx="42" cy="20" r="6" fill="#ffbd2e"/>
+  <circle cx="62" cy="20" r="6" fill="#27c93f"/>
+  <text x="440" y="24" text-anchor="middle" class="title">nuget-doctor — Terminal Demo (samples/drifted-solution)</text>
+
+  <!-- Command 1 -->
+  <text x="24" y="66" class="mono"><tspan class="prompt">PS&gt; </tspan><tspan class="cmd">nuget-doctor check ./samples/drifted-solution</tspan></text>
+
+  <!-- Summary Panel -->
+  <rect x="24" y="80" width="832" height="122" rx="6" class="box-red"/>
+  <rect x="38" y="72" width="154" height="16" class="bg"/>
+  <text x="44" y="84" class="mono cyan">NuGetDoctor Report</text>
+
+  <text x="40" y="106" class="mono"><tspan class="white" font-weight="700">Target:</tspan><tspan x="280" class="dim">./samples/drifted-solution</tspan></text>
+  <text x="40" y="126" class="mono"><tspan class="white" font-weight="700">Status:</tspan><tspan x="280" class="red">UNHEALTHY</tspan></text>
+  <text x="40" y="146" class="mono"><tspan class="white" font-weight="700">Projects / Packages:</tspan><tspan x="280" class="white">2 projects · 3 unique packages (4 references)</tspan></text>
+  <text x="40" y="166" class="mono"><tspan class="white" font-weight="700">Central Package Mgmt:</tspan><tspan x="280" class="dim">Not Enabled</tspan></text>
+  <text x="40" y="186" class="mono"><tspan class="white" font-weight="700">Diagnostics:</tspan><tspan x="280" class="red">1 error(s)</tspan><tspan class="dim">, </tspan><tspan class="yellow">4 warning(s)</tspan><tspan class="dim">, </tspan><tspan class="blue">2 info</tspan></text>
+
+  <!-- Diagnostics Table -->
+  <rect x="24" y="216" width="832" height="202" rx="6" class="box-dim"/>
+  <line x1="24" y1="244" x2="856" y2="244" stroke="#30363d" stroke-width="1"/>
+  <text x="40" y="235" class="mono white" font-weight="700">Code</text>
+  <text x="115" y="235" class="mono white" font-weight="700">Severity</text>
+  <text x="205" y="235" class="mono white" font-weight="700">Issue &amp; Details</text>
+
+  <!-- Row 1: ND001 -->
+  <text x="40" y="266" class="mono white" font-weight="700">ND001</text>
+  <text x="115" y="266" class="mono red">ERROR</text>
+  <text x="205" y="266" class="mono white" font-weight="700">Version drift for 'Serilog'</text>
+  <text x="205" y="284" class="mono dim">BillingWorker (3.1.1) vs OrderApi (4.2.0) — Fix: nuget-doctor align</text>
+
+  <!-- Row 2: ND004 -->
+  <text x="40" y="310" class="mono white" font-weight="700">ND004</text>
+  <text x="115" y="310" class="mono yellow">WARN</text>
+  <text x="205" y="310" class="mono white" font-weight="700">End-of-life framework in BillingWorker (net6.0)</text>
+  <text x="205" y="328" class="mono dim">Mixed frameworks: net6.0 (1) vs net10.0 (1) — Upgrade to net10.0</text>
+
+  <!-- Row 3: ND007 -->
+  <text x="40" y="354" class="mono white" font-weight="700">ND007</text>
+  <text x="115" y="354" class="mono yellow">WARN</text>
+  <text x="205" y="354" class="mono white" font-weight="700">Prerelease package 'Polly' (8.5.0-beta.1) in OrderApi</text>
+
+  <!-- Row 4: ND008 -->
+  <text x="40" y="380" class="mono white" font-weight="700">ND008</text>
+  <text x="115" y="380" class="mono yellow">WARN</text>
+  <text x="205" y="380" class="mono white" font-weight="700">Floating version '13.0.*' for 'Newtonsoft.Json' in BillingWorker</text>
+
+  <!-- Row 5: ND003 -->
+  <text x="40" y="406" class="mono white" font-weight="700">ND003</text>
+  <text x="115" y="406" class="mono blue">INFO</text>
+  <text x="205" y="406" class="mono dim">Central Package Management not enabled — Run: nuget-doctor migrate-cpm</text>
+
+  <!-- Command 2 -->
+  <text x="24" y="452" class="mono"><tspan class="prompt">PS&gt; </tspan><tspan class="cmd">nuget-doctor migrate-cpm ./samples/drifted-solution --dry-run</tspan></text>
+  <text x="24" y="478" class="mono"><tspan class="cyan">Central Package Management</tspan><tspan class="dim"> (</tspan><tspan class="yellow">Dry-Run Preview</tspan><tspan class="dim">)</tspan></text>
+  <text x="40" y="498" class="mono"><tspan class="dim">CPM File: </tspan><tspan class="white" font-weight="700">Directory.Packages.props</tspan><tspan class="dim">  ·  Packages Centralized: </tspan><tspan class="green">3</tspan><tspan class="dim">  ·  Projects Updated: </tspan><tspan class="green">2</tspan></text>
+  <text x="24" y="524" class="mono yellow">Resolved Version Conflicts (picked highest SemVer):</text>
+  <text x="40" y="544" class="mono"><tspan class="white">• Serilog: [</tspan><tspan class="red">3.1.1</tspan><tspan class="white">, </tspan><tspan class="green">4.2.0</tspan><tspan class="white">] -&gt; </tspan><tspan class="green">4.2.0</tspan></text>
+  <text x="24" y="568" class="mono dim">No files were modified. Re-run without --dry-run to apply changes.</text>
+</svg>

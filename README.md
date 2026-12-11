@@ -1,10 +1,20 @@
 # 🩺 NuGetDoctor
 
 [![CI](https://github.com/wwwxiz/nuget-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/wwwxiz/nuget-doctor/actions/workflows/ci.yml)
+[![NuGet](https://img.shields.io/nuget/v/Wwwxiz.NuGetDoctor.svg)](https://www.nuget.org/packages/Wwwxiz.NuGetDoctor)
+[![NuGet Downloads](https://img.shields.io/nuget/dt/Wwwxiz.NuGetDoctor.svg)](https://www.nuget.org/packages/Wwwxiz.NuGetDoctor)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/)
 
 **NuGetDoctor** is a fast, zero-config **.NET Global Tool** and **GitHub Action** that diagnoses `.NET` solution dependency issues and safely migrates multi-project solutions to **Central Package Management (`Directory.Packages.props`)**.
+
+![NuGetDoctor Terminal Demo](docs/demo.svg)
+
+> **Try it right now** on the included sample solution:
+> ```bash
+> nuget-doctor check ./samples/drifted-solution
+> nuget-doctor migrate-cpm ./samples/drifted-solution --dry-run
+> ```
 
 ## Why NuGetDoctor?
 
@@ -54,6 +64,33 @@ nuget-doctor migrate-cpm . --dry-run
 
 # Apply migration
 nuget-doctor migrate-cpm .
+```
+
+#### What `migrate-cpm` Changes (Before → After)
+
+```diff
+<!-- src/BillingWorker/BillingWorker.csproj -->
+ <ItemGroup>
+-  <PackageReference Include="Serilog" Version="3.1.1" />
+-  <PackageReference Include="Newtonsoft.Json" Version="13.0.*" />
++  <PackageReference Include="Serilog" />
++  <PackageReference Include="Newtonsoft.Json" />
+ </ItemGroup>
+```
+
+And generates a clean, alphabetically sorted **`Directory.Packages.props`** at your solution root (automatically resolving conflicts to the highest SemVer):
+
+```xml
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.*" />
+    <PackageVersion Include="Polly" Version="8.5.0-beta.1" />
+    <PackageVersion Include="Serilog" Version="4.2.0" />
+  </ItemGroup>
+</Project>
 ```
 
 ---

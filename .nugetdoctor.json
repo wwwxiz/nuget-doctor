@@ -1,0 +1,7 @@
+{
+  "ignoreDiagnostics": [],
+  "ignorePackages": [],
+  "ignorePaths": [
+    "samples"
+  ]
+}

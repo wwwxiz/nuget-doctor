@@ -30,7 +30,19 @@ public sealed record ProjectInfo(
     IReadOnlyList<string> TargetFrameworks,
     bool? NullableEnabled,
     bool? ImplicitUsingsEnabled,
-    IReadOnlyList<PackageRef> Packages);
+    IReadOnlyList<PackageRef> Packages,
+    bool IsTestProject = false);
+
+/// <summary>
+/// Optional per-repository configuration loaded from .nugetdoctor.json.
+/// </summary>
+public sealed record NuGetDoctorConfig(
+    IReadOnlyList<string> IgnoreDiagnostics,
+    IReadOnlyList<string> IgnorePackages,
+    IReadOnlyList<string> IgnorePaths)
+{
+    public static NuGetDoctorConfig Empty { get; } = new([], [], []);
+}
 
 /// <summary>
 /// Parsed Central Package Management (Directory.Packages.props) configuration.

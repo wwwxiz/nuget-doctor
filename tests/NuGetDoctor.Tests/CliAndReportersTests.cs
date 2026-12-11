@@ -40,6 +40,19 @@ public sealed class CliAndReportersTests
     }
 
     [Fact]
+    public void CliParser_ParsesInitAndConfigFlag()
+    {
+        var initOpts = CliParser.Parse(["init", "./repo"]);
+        Assert.Null(initOpts.ErrorMessage);
+        Assert.Equal("init", initOpts.Command);
+        Assert.Equal("./repo", initOpts.TargetPath);
+
+        var checkOpts = CliParser.Parse(["check", ".", "--config", "custom.json"]);
+        Assert.Null(checkOpts.ErrorMessage);
+        Assert.Equal("custom.json", checkOpts.ConfigPath);
+    }
+
+    [Fact]
     public void MarkdownAndJsonReporters_ProduceValidOutput()
     {
         var report = new DiagnosticReport(

@@ -187,6 +187,124 @@ public sealed class DiagnosticsTests : IDisposable
         Assert.True(report.UsesCentralPackageManagement);
     }
 
+    [Fact]
+    public void Analyze_DetectsUnusedCentralPackage_ND006()
+    {
+        WriteFile("Directory.Packages.props", """
+            <Project>
+              <PropertyGroup>
+                <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageVersion Include="Serilog" Version="4.2.0" />
+                <PackageVersion Include="Unused.Library" Version="1.0.0" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        WriteProject("src/App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Serilog" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var report = ScanAndAnalyze();
+
+        var unused = Assert.Single(report.Issues, i => i.Code == "ND006");
+        Assert.Equal(DiagnosticSeverity.Warning, unused.Severity);
+        Assert.Contains("Unused.Library", unused.Message);
+    }
+
+    [Fact]
+    public void Analyze_DetectsPrereleaseInProduction_AllowsInTestProject_ND007()
+    {
+        WriteProject("src/ProdApp/ProdApp.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="SomeLib" Version="2.0.0-beta.1" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        WriteProject("tests/ProdApp.Tests/ProdApp.Tests.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+                <IsTestProject>true</IsTestProject>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="TestHelper" Version="1.0.0-rc.2" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var report = ScanAndAnalyze();
+
+        var prerelease = Assert.Single(report.Issues, i => i.Code == "ND007");
+        Assert.Equal(DiagnosticSeverity.Warning, prerelease.Severity);
+        Assert.Contains("SomeLib", prerelease.Message);
+        Assert.DoesNotContain("TestHelper", prerelease.Message);
+    }
+
+    [Fact]
+    public void Analyze_DetectsFloatingWildcardVersion_ND008()
+    {
+        WriteProject("src/App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Serilog" Version="4.*" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var report = ScanAndAnalyze();
+
+        var floating = Assert.Single(report.Issues, i => i.Code == "ND008");
+        Assert.Equal(DiagnosticSeverity.Warning, floating.Severity);
+        Assert.Contains("4.*", floating.Message);
+    }
+
+    [Fact]
+    public void Analyze_RespectsConfigIgnoreDiagnosticsAndIgnorePackages()
+    {
+        WriteProject("src/App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="MyCompany.Beta" Version="1.0.0-beta.1" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var config = new NuGetDoctorConfig(
+            IgnoreDiagnostics: ["ND005"],
+            IgnorePackages: ["MyCompany.*"],
+            IgnorePaths: []);
+
+        var scanner = new SolutionScanner();
+        var engine = new DiagnosticEngine();
+        var report = engine.Analyze(scanner.Scan(_tempRoot, config), config);
+
+        Assert.Empty(report.Issues);
+    }
+
     private DiagnosticReport ScanAndAnalyze()
     {
         var scanner = new SolutionScanner();

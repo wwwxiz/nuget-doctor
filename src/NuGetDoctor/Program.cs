@@ -29,16 +29,27 @@ if (options.ShowHelp)
 
 try
 {
+    if (options.Command == "init")
+    {
+        return RunInit(options.TargetPath);
+    }
+
+    var config = ConfigLoader.Load(options.TargetPath, options.ConfigPath);
     var scanner = new SolutionScanner();
-    var snapshot = scanner.Scan(options.TargetPath);
+    var snapshot = scanner.Scan(options.TargetPath, config);
 
     return options.Command switch
     {
-        "check" => RunCheck(snapshot, options),
+        "check" => RunCheck(snapshot, config, options),
         "align" => RunAlign(snapshot, options),
         "migrate-cpm" => RunMigrateCpm(snapshot, options),
         _ => 2
     };
+}
+catch (FileNotFoundException ex)
+{
+    Console.Error.WriteLine($"Error: {ex.Message}");
+    return 2;
 }
 catch (DirectoryNotFoundException ex)
 {
@@ -51,10 +62,28 @@ catch (Exception ex)
     return 2;
 }
 
-static int RunCheck(NuGetDoctor.Models.SolutionSnapshot snapshot, CliOptions options)
+static int RunInit(string targetPath)
+{
+    var created = ConfigLoader.WriteStarterConfig(targetPath, out var filePath);
+    if (created)
+    {
+        AnsiConsole.MarkupLine($"[green]Created starter config:[/] {Markup.Escape(filePath)}");
+    }
+    else
+    {
+        AnsiConsole.MarkupLine($"[yellow]Config already exists:[/] {Markup.Escape(filePath)}");
+    }
+
+    return 0;
+}
+
+static int RunCheck(
+    NuGetDoctor.Models.SolutionSnapshot snapshot,
+    NuGetDoctor.Models.NuGetDoctorConfig config,
+    CliOptions options)
 {
     var engine = new DiagnosticEngine();
-    var report = engine.Analyze(snapshot);
+    var report = engine.Analyze(snapshot, config);
 
     switch (options.Format)
     {
@@ -172,9 +201,11 @@ static void PrintHelp()
           check [path]          Diagnose NuGet drift, duplicates, CPM, and TFM hygiene (default)
           align [path]          Align drifted NuGet versions across .csproj files to highest SemVer
           migrate-cpm [path]    Migrate solution to Central Package Management (Directory.Packages.props)
+          init [path]           Create a starter .nugetdoctor.json configuration file
 
         OPTIONS:
           -f, --format <fmt>    Output format for 'check': terminal | markdown | json (default: terminal)
+          -c, --config <path>   Path to a .nugetdoctor.json configuration file
           --strict              Exit with code 1 on warnings as well as errors
           --dry-run             Preview changes for 'align' or 'migrate-cpm' without modifying files
           -h, --help            Show help information
@@ -185,5 +216,6 @@ static void PrintHelp()
           nuget-doctor check . --format markdown --strict
           nuget-doctor align . --dry-run
           nuget-doctor migrate-cpm . --dry-run
+          nuget-doctor init .
         """);
 }

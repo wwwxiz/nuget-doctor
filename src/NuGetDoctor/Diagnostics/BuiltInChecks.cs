@@ -242,3 +242,122 @@ public sealed class ProjectHygieneCheck : IDiagnosticCheck
         }
     }
 }
+
+/// <summary>
+/// ND006: Detects unused &lt;PackageVersion&gt; entries in Directory.Packages.props
+/// that are never referenced by any .csproj in the solution.
+/// </summary>
+public sealed class UnusedCentralPackageCheck : IDiagnosticCheck
+{
+    public string Code => "ND006";
+    public string Name => "Unused Central Package Version";
+
+    public IEnumerable<DiagnosticIssue> Analyze(SolutionSnapshot snapshot)
+    {
+        var cpm = snapshot.CentralPackageManagement;
+        if (cpm is null || !cpm.IsEnabled || cpm.CentralVersions.Count == 0)
+        {
+            yield break;
+        }
+
+        var referencedPackages = snapshot.Projects
+            .SelectMany(p => p.Packages)
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (packageName, version) in cpm.CentralVersions.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!referencedPackages.Contains(packageName))
+            {
+                yield return new DiagnosticIssue(
+                    Code: Code,
+                    Title: $"Unused central package '{packageName}'",
+                    Severity: DiagnosticSeverity.Warning,
+                    Message: $"Package '{packageName}' ({version}) is defined in '{cpm.RelativePath}' but not referenced by any project.",
+                    Suggestion: $"Remove <PackageVersion Include=\"{packageName}\" Version=\"{version}\" /> from '{cpm.RelativePath}'.",
+                    AffectedFiles: [cpm.RelativePath]);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// ND007: Detects prerelease NuGet packages (-alpha, -beta, -rc, -preview) in non-test projects.
+/// </summary>
+public sealed class PrereleasePackageCheck : IDiagnosticCheck
+{
+    public string Code => "ND007";
+    public string Name => "Prerelease Package in Production";
+
+    public IEnumerable<DiagnosticIssue> Analyze(SolutionSnapshot snapshot)
+    {
+        var centralVersions = snapshot.CentralPackageManagement?.CentralVersions;
+
+        foreach (var project in snapshot.Projects.Where(p => !p.IsTestProject))
+        {
+            foreach (var pkg in project.Packages)
+            {
+                var effectiveVersion = pkg.Version;
+                if (string.IsNullOrWhiteSpace(effectiveVersion) && centralVersions is not null)
+                {
+                    centralVersions.TryGetValue(pkg.Name, out effectiveVersion);
+                }
+
+                if (string.IsNullOrWhiteSpace(effectiveVersion) || !effectiveVersion.Contains('-'))
+                {
+                    continue;
+                }
+
+                yield return new DiagnosticIssue(
+                    Code: Code,
+                    Title: $"Prerelease package '{pkg.Name}' in {project.Name}",
+                    Severity: DiagnosticSeverity.Warning,
+                    Message: $"Non-test project '{project.Name}' references prerelease version '{effectiveVersion}' of '{pkg.Name}'.",
+                    Suggestion: $"Upgrade '{pkg.Name}' to a stable release before shipping to production.",
+                    AffectedFiles: [project.RelativePath]);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// ND008: Detects floating / wildcard package versions (e.g., "*" or "8.0.*")
+/// that break reproducible builds.
+/// </summary>
+public sealed class FloatingVersionCheck : IDiagnosticCheck
+{
+    public string Code => "ND008";
+    public string Name => "Floating Package Version";
+
+    public IEnumerable<DiagnosticIssue> Analyze(SolutionSnapshot snapshot)
+    {
+        foreach (var project in snapshot.Projects)
+        {
+            foreach (var pkg in project.Packages.Where(p => p.Version is not null && p.Version.Contains('*')))
+            {
+                yield return new DiagnosticIssue(
+                    Code: Code,
+                    Title: $"Floating version for '{pkg.Name}' in {project.Name}",
+                    Severity: DiagnosticSeverity.Warning,
+                    Message: $"Project '{project.Name}' uses floating version '{pkg.Version}' for '{pkg.Name}', which can cause non-reproducible builds.",
+                    Suggestion: $"Pin '{pkg.Name}' to an explicit semantic version instead of '{pkg.Version}'.",
+                    AffectedFiles: [project.RelativePath]);
+            }
+        }
+
+        var cpm = snapshot.CentralPackageManagement;
+        if (cpm is not null && cpm.IsEnabled)
+        {
+            foreach (var (name, version) in cpm.CentralVersions.Where(kv => kv.Value.Contains('*')))
+            {
+                yield return new DiagnosticIssue(
+                    Code: Code,
+                    Title: $"Floating central version for '{name}'",
+                    Severity: DiagnosticSeverity.Warning,
+                    Message: $"'{cpm.RelativePath}' uses floating version '{version}' for '{name}', which can cause non-reproducible builds.",
+                    Suggestion: $"Pin '{name}' to an explicit semantic version in '{cpm.RelativePath}'.",
+                    AffectedFiles: [cpm.RelativePath]);
+            }
+        }
+    }
+}

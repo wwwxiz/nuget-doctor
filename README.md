@@ -90,6 +90,31 @@ jobs:
 | `ND003` | Central Package Management | Info / Error | Recommends CPM for multi-project solutions, and catches inline `Version` conflicts (`NU1008`) or missing `<PackageVersion>` entries when CPM is enabled. |
 | `ND004` | Target Framework Consistency | Warning | Flags inconsistent `<TargetFramework>` versions across projects and warns on End-of-Life `.NET` versions. |
 | `ND005` | C# Project Hygiene | Info | Flags projects missing `<Nullable>enable</Nullable>`. |
+| `ND006` | Unused Central Package Version | Warning | Flags `<PackageVersion>` entries in `Directory.Packages.props` not referenced by any project. |
+| `ND007` | Prerelease Package in Production | Warning | Flags prerelease (`-alpha`, `-beta`, `-rc`, `-preview`) packages in non-test projects. |
+| `ND008` | Floating Package Version | Warning | Flags wildcard versions (`*`, `8.0.*`) that break reproducible builds. |
+
+---
+
+## Configuration (`.nugetdoctor.json`)
+
+Generate a starter configuration file in your repository root:
+
+```bash
+nuget-doctor init .
+```
+
+Example `.nugetdoctor.json`:
+
+```json
+{
+  "ignoreDiagnostics": ["ND005"],
+  "ignorePackages": ["MyCompany.*"],
+  "ignorePaths": ["samples"]
+}
+```
+
+You can also pass a custom path via `--config path/to/.nugetdoctor.json`.
 
 ---
 

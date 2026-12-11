@@ -21,13 +21,23 @@ public sealed class DiagnosticEngine
         new DuplicatePackageReferenceCheck(),
         new CentralPackageManagementCheck(),
         new TargetFrameworkCheck(),
-        new ProjectHygieneCheck()
+        new ProjectHygieneCheck(),
+        new UnusedCentralPackageCheck(),
+        new PrereleasePackageCheck(),
+        new FloatingVersionCheck()
     ];
 
-    public DiagnosticReport Analyze(SolutionSnapshot snapshot)
+    public DiagnosticReport Analyze(SolutionSnapshot snapshot, NuGetDoctorConfig? config = null)
     {
+        var ignoredCodes = (config?.IgnoreDiagnostics ?? [])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var ignoredPackages = config?.IgnorePackages ?? [];
+
         var issues = _checks
+            .Where(check => !ignoredCodes.Contains(check.Code))
             .SelectMany(check => check.Analyze(snapshot))
+            .Where(issue => !IsIgnoredPackageIssue(issue, ignoredPackages))
             .OrderByDescending(i => i.Severity)
             .ThenBy(i => i.Code, StringComparer.OrdinalIgnoreCase)
             .ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase)
@@ -47,5 +57,40 @@ public sealed class DiagnosticEngine
             UniquePackageCount: uniqueCount,
             UsesCentralPackageManagement: snapshot.CentralPackageManagement?.IsEnabled == true,
             Issues: issues);
+    }
+
+    private static bool IsIgnoredPackageIssue(DiagnosticIssue issue, IReadOnlyList<string> ignoredPackages)
+    {
+        if (ignoredPackages.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var pattern in ignoredPackages)
+        {
+            var trimmed = pattern.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                continue;
+            }
+
+            // Support simple prefix wildcard (e.g., "MyCompany.*") or exact quoted package name.
+            if (trimmed.EndsWith('*'))
+            {
+                var prefix = trimmed[..^1];
+                if (issue.Title.Contains($"'{prefix}", StringComparison.OrdinalIgnoreCase)
+                    || issue.Message.Contains($"'{prefix}", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            else if (issue.Title.Contains($"'{trimmed}'", StringComparison.OrdinalIgnoreCase)
+                     || issue.Message.Contains($"'{trimmed}'", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

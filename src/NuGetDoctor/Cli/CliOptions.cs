@@ -15,6 +15,7 @@ public sealed record CliOptions(
     bool DryRun,
     bool ShowHelp,
     bool ShowVersion,
+    string? ConfigPath = null,
     string? ErrorMessage = null);
 
 /// <summary>
@@ -26,7 +27,8 @@ public static class CliParser
     {
         "check",
         "align",
-        "migrate-cpm"
+        "migrate-cpm",
+        "init"
     };
 
     public static CliOptions Parse(string[] args)
@@ -38,6 +40,7 @@ public static class CliParser
         var dryRun = false;
         var showHelp = false;
         var showVersion = false;
+        string? configPath = null;
         var positionalCount = 0;
 
         for (var i = 0; i < args.Length; i++)
@@ -68,18 +71,30 @@ public static class CliParser
                 continue;
             }
 
+            if (arg is "-c" or "--config")
+            {
+                if (i + 1 >= args.Length)
+                {
+                    return new CliOptions(command, targetPath, format, strict, dryRun, false, false, configPath,
+                        "Missing value for --config. Expected a path to a .nugetdoctor.json file.");
+                }
+
+                configPath = args[++i];
+                continue;
+            }
+
             if (arg is "-f" or "--format")
             {
                 if (i + 1 >= args.Length)
                 {
-                    return new CliOptions(command, targetPath, format, strict, dryRun, false, false,
+                    return new CliOptions(command, targetPath, format, strict, dryRun, false, false, configPath,
                         "Missing value for --format. Expected: terminal, markdown, or json.");
                 }
 
                 var formatRaw = args[++i];
                 if (!Enum.TryParse<OutputFormat>(formatRaw, ignoreCase: true, out format))
                 {
-                    return new CliOptions(command, targetPath, format, strict, dryRun, false, false,
+                    return new CliOptions(command, targetPath, format, strict, dryRun, false, false, configPath,
                         $"Invalid --format value '{formatRaw}'. Expected: terminal, markdown, or json.");
                 }
 
@@ -88,7 +103,7 @@ public static class CliParser
 
             if (arg.StartsWith('-'))
             {
-                return new CliOptions(command, targetPath, format, strict, dryRun, false, false,
+                return new CliOptions(command, targetPath, format, strict, dryRun, false, false, configPath,
                     $"Unknown option '{arg}'. Run `nuget-doctor --help` for usage.");
             }
 
@@ -104,6 +119,6 @@ public static class CliParser
             }
         }
 
-        return new CliOptions(command, targetPath, format, strict, dryRun, showHelp, showVersion);
+        return new CliOptions(command, targetPath, format, strict, dryRun, showHelp, showVersion, configPath);
     }
 }

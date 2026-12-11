@@ -19,7 +19,16 @@ public sealed class SolutionScanner
         "TestResults"
     };
 
-    public SolutionSnapshot Scan(string targetPath)
+    private static readonly HashSet<string> TestPackageIndicators = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Microsoft.NET.Test.Sdk",
+        "xunit",
+        "xunit.v3",
+        "NUnit",
+        "MSTest.TestFramework"
+    };
+
+    public SolutionSnapshot Scan(string targetPath, NuGetDoctorConfig? config = null)
     {
         var fullPath = Path.GetFullPath(targetPath);
 
@@ -33,7 +42,20 @@ public sealed class SolutionScanner
             throw new DirectoryNotFoundException($"Target directory does not exist: {rootDir}");
         }
 
-        var csprojFiles = DiscoverFiles(rootDir, "*.csproj")
+        var ignoredDirs = new HashSet<string>(IgnoredDirectories, StringComparer.OrdinalIgnoreCase);
+        if (config is not null)
+        {
+            foreach (var ignoredPath in config.IgnorePaths)
+            {
+                var trimmed = ignoredPath.Trim().Trim('/', '\\');
+                if (!string.IsNullOrWhiteSpace(trimmed))
+                {
+                    ignoredDirs.Add(trimmed);
+                }
+            }
+        }
+
+        var csprojFiles = DiscoverFiles(rootDir, "*.csproj", ignoredDirs)
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -47,7 +69,7 @@ public sealed class SolutionScanner
         return new SolutionSnapshot(rootDir, projects, cpmInfo);
     }
 
-    private static List<string> DiscoverFiles(string rootDir, string searchPattern)
+    private static List<string> DiscoverFiles(string rootDir, string searchPattern, HashSet<string> ignoredDirs)
     {
         var results = new List<string>();
         var stack = new Stack<string>();
@@ -65,7 +87,8 @@ public sealed class SolutionScanner
             foreach (var subDir in Directory.EnumerateDirectories(current))
             {
                 var dirName = Path.GetFileName(subDir);
-                if (!IgnoredDirectories.Contains(dirName))
+                var relPath = Path.GetRelativePath(rootDir, subDir).Replace('\\', '/');
+                if (!ignoredDirs.Contains(dirName) && !ignoredDirs.Contains(relPath))
                 {
                     stack.Push(subDir);
                 }
@@ -131,6 +154,10 @@ public sealed class SolutionScanner
                 HasVersionOverride: hasOverride));
         }
 
+        var isTestProjectProp = GetElementValue(doc, "IsTestProject");
+        var isTestProject = (isTestProjectProp is not null && isTestProjectProp.Equals("true", StringComparison.OrdinalIgnoreCase))
+                            || packages.Any(p => TestPackageIndicators.Contains(p.Name));
+
         return new ProjectInfo(
             Name: projectName,
             FilePath: csprojPath,
@@ -138,7 +165,8 @@ public sealed class SolutionScanner
             TargetFrameworks: tfms.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             NullableEnabled: nullableEnabled,
             ImplicitUsingsEnabled: implicitUsingsEnabled,
-            Packages: packages);
+            Packages: packages,
+            IsTestProject: isTestProject);
     }
 
     private static CpmInfo ParseCpm(string rootDir, string cpmPath)

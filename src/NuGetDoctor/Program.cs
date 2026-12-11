@@ -1,0 +1,189 @@
+using System.Reflection;
+using NuGetDoctor.Cli;
+using NuGetDoctor.Diagnostics;
+using NuGetDoctor.Fixers;
+using NuGetDoctor.Reporters;
+using NuGetDoctor.Services;
+using Spectre.Console;
+
+var options = CliParser.Parse(args);
+
+if (!string.IsNullOrWhiteSpace(options.ErrorMessage))
+{
+    Console.Error.WriteLine($"Error: {options.ErrorMessage}");
+    return 2;
+}
+
+if (options.ShowVersion)
+{
+    var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0";
+    Console.WriteLine($"NuGetDoctor v{version}");
+    return 0;
+}
+
+if (options.ShowHelp)
+{
+    PrintHelp();
+    return 0;
+}
+
+try
+{
+    var scanner = new SolutionScanner();
+    var snapshot = scanner.Scan(options.TargetPath);
+
+    return options.Command switch
+    {
+        "check" => RunCheck(snapshot, options),
+        "align" => RunAlign(snapshot, options),
+        "migrate-cpm" => RunMigrateCpm(snapshot, options),
+        _ => 2
+    };
+}
+catch (DirectoryNotFoundException ex)
+{
+    Console.Error.WriteLine($"Error: {ex.Message}");
+    return 2;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine($"Unexpected error: {ex.Message}");
+    return 2;
+}
+
+static int RunCheck(NuGetDoctor.Models.SolutionSnapshot snapshot, CliOptions options)
+{
+    var engine = new DiagnosticEngine();
+    var report = engine.Analyze(snapshot);
+
+    switch (options.Format)
+    {
+        case OutputFormat.Json:
+            Console.WriteLine(JsonReporter.Format(report));
+            break;
+        case OutputFormat.Markdown:
+            Console.WriteLine(MarkdownReporter.Format(report));
+            break;
+        default:
+            TerminalReporter.Render(report);
+            break;
+    }
+
+    if (report.ErrorCount > 0)
+    {
+        return 1;
+    }
+
+    if (options.Strict && report.WarningCount > 0)
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+static int RunAlign(NuGetDoctor.Models.SolutionSnapshot snapshot, CliOptions options)
+{
+    var aligner = new VersionAligner();
+    var changes = aligner.Align(snapshot, dryRun: options.DryRun);
+
+    if (changes.Count == 0)
+    {
+        AnsiConsole.MarkupLine("[green]All NuGet package versions are already aligned![/]");
+        return 0;
+    }
+
+    var title = options.DryRun
+        ? "[yellow]Dry-Run: Planned NuGet Version Alignments[/]"
+        : "[green]Applied NuGet Version Alignments[/]";
+
+    var table = new Table()
+        .Border(TableBorder.Rounded)
+        .Title(title)
+        .AddColumn("Project")
+        .AddColumn("Package")
+        .AddColumn("Old Version")
+        .AddColumn("New Version");
+
+    foreach (var change in changes)
+    {
+        table.AddRow(
+            Markup.Escape(change.ProjectRelativePath),
+            Markup.Escape(change.PackageName),
+            $"[red]{Markup.Escape(change.OldVersion)}[/]",
+            $"[green]{Markup.Escape(change.NewVersion)}[/]");
+    }
+
+    AnsiConsole.Write(table);
+
+    if (options.DryRun)
+    {
+        AnsiConsole.MarkupLine("[grey]No files were modified. Re-run without --dry-run to apply changes.[/]");
+    }
+
+    return 0;
+}
+
+static int RunMigrateCpm(NuGetDoctor.Models.SolutionSnapshot snapshot, CliOptions options)
+{
+    var migrator = new CpmMigrator();
+    var result = migrator.Migrate(snapshot, dryRun: options.DryRun);
+
+    if (result.CentralizedPackages.Count == 0)
+    {
+        AnsiConsole.MarkupLine("[yellow]No NuGet package references found to centralize.[/]");
+        return 0;
+    }
+
+    var modeLabel = options.DryRun ? "[yellow]Dry-Run Preview[/]" : "[green]Migration Complete[/]";
+    AnsiConsole.MarkupLine($"[bold cyan]Central Package Management[/] ({modeLabel})");
+    AnsiConsole.MarkupLine($"  CPM File: [bold]{Markup.Escape(result.CpmFilePath)}[/]");
+    AnsiConsole.MarkupLine($"  Packages Centralized: [bold]{result.CentralizedPackages.Count}[/]");
+    AnsiConsole.MarkupLine($"  Projects Updated: [bold]{result.UpdatedProjectFiles.Count}[/]");
+
+    if (result.ResolvedConflicts.Count > 0)
+    {
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine("[bold yellow]Resolved Version Conflicts (picked highest SemVer):[/]");
+        foreach (var conflict in result.ResolvedConflicts)
+        {
+            AnsiConsole.MarkupLine($"  • {Markup.Escape(conflict)}");
+        }
+    }
+
+    if (options.DryRun)
+    {
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine("[grey]No files were modified. Re-run without --dry-run to write Directory.Packages.props and update .csproj files.[/]");
+    }
+
+    return 0;
+}
+
+static void PrintHelp()
+{
+    Console.WriteLine("""
+        NuGetDoctor — .NET Solution & NuGet Dependency Doctor
+
+        USAGE:
+          nuget-doctor [command] [path] [options]
+
+        COMMANDS:
+          check [path]          Diagnose NuGet drift, duplicates, CPM, and TFM hygiene (default)
+          align [path]          Align drifted NuGet versions across .csproj files to highest SemVer
+          migrate-cpm [path]    Migrate solution to Central Package Management (Directory.Packages.props)
+
+        OPTIONS:
+          -f, --format <fmt>    Output format for 'check': terminal | markdown | json (default: terminal)
+          --strict              Exit with code 1 on warnings as well as errors
+          --dry-run             Preview changes for 'align' or 'migrate-cpm' without modifying files
+          -h, --help            Show help information
+          -v, --version         Show version number
+
+        EXAMPLES:
+          nuget-doctor check .
+          nuget-doctor check . --format markdown --strict
+          nuget-doctor align . --dry-run
+          nuget-doctor migrate-cpm . --dry-run
+        """);
+}

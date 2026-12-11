@@ -1,0 +1,109 @@
+namespace NuGetDoctor.Cli;
+
+public enum OutputFormat
+{
+    Terminal,
+    Markdown,
+    Json
+}
+
+public sealed record CliOptions(
+    string Command,
+    string TargetPath,
+    OutputFormat Format,
+    bool Strict,
+    bool DryRun,
+    bool ShowHelp,
+    bool ShowVersion,
+    string? ErrorMessage = null);
+
+/// <summary>
+/// Lightweight, zero-dependency CLI argument parser for NuGetDoctor.
+/// </summary>
+public static class CliParser
+{
+    private static readonly HashSet<string> KnownCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "check",
+        "align",
+        "migrate-cpm"
+    };
+
+    public static CliOptions Parse(string[] args)
+    {
+        var command = "check";
+        var targetPath = ".";
+        var format = OutputFormat.Terminal;
+        var strict = false;
+        var dryRun = false;
+        var showHelp = false;
+        var showVersion = false;
+        var positionalCount = 0;
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            var arg = args[i];
+
+            if (arg is "-h" or "--help")
+            {
+                showHelp = true;
+                continue;
+            }
+
+            if (arg is "-v" or "--version")
+            {
+                showVersion = true;
+                continue;
+            }
+
+            if (arg is "--strict")
+            {
+                strict = true;
+                continue;
+            }
+
+            if (arg is "--dry-run")
+            {
+                dryRun = true;
+                continue;
+            }
+
+            if (arg is "-f" or "--format")
+            {
+                if (i + 1 >= args.Length)
+                {
+                    return new CliOptions(command, targetPath, format, strict, dryRun, false, false,
+                        "Missing value for --format. Expected: terminal, markdown, or json.");
+                }
+
+                var formatRaw = args[++i];
+                if (!Enum.TryParse<OutputFormat>(formatRaw, ignoreCase: true, out format))
+                {
+                    return new CliOptions(command, targetPath, format, strict, dryRun, false, false,
+                        $"Invalid --format value '{formatRaw}'. Expected: terminal, markdown, or json.");
+                }
+
+                continue;
+            }
+
+            if (arg.StartsWith('-'))
+            {
+                return new CliOptions(command, targetPath, format, strict, dryRun, false, false,
+                    $"Unknown option '{arg}'. Run `nuget-doctor --help` for usage.");
+            }
+
+            if (positionalCount == 0 && KnownCommands.Contains(arg))
+            {
+                command = arg.ToLowerInvariant();
+                positionalCount++;
+            }
+            else
+            {
+                targetPath = arg;
+                positionalCount++;
+            }
+        }
+
+        return new CliOptions(command, targetPath, format, strict, dryRun, showHelp, showVersion);
+    }
+}

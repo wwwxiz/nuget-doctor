@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <!-- .NET Global Tool & NuGet Package Metadata -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>nuget-doctor</ToolCommandName>
+    <PackageId>NuGetDoctor</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>wwwxiz</Authors>
+    <Description>Diagnose .NET solution &amp; NuGet version drift, target framework mismatches, and safely migrate to Central Package Management (Directory.Packages.props).</Description>
+    <PackageTags>dotnet;nuget;cpm;central-package-management;cli;tool;diagnostics</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/wwwxiz/nuget-doctor</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://github.com/wwwxiz/nuget-doctor</PackageProjectUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Spectre.Console" />
+  </ItemGroup>
+
+</Project>

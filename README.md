@@ -1,0 +1,106 @@
+# 🩺 NuGetDoctor
+
+[![CI](https://github.com/wwwxiz/nuget-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/wwwxiz/nuget-doctor/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/)
+
+**NuGetDoctor** is a fast, zero-config **.NET Global Tool** and **GitHub Action** that diagnoses `.NET` solution dependency issues and safely migrates multi-project solutions to **Central Package Management (`Directory.Packages.props`)**.
+
+## Why NuGetDoctor?
+
+Multi-project C# solutions often accumulate subtle dependency problems over time:
+- **Version drift** (`ProjectA` references `Serilog 3.1.1`, `ProjectB` references `4.0.0`)
+- **Duplicate `<PackageReference>` items** inside the same `.csproj`
+- **Mixed or End-of-Life `<TargetFramework>` versions** (`net6.0`, `net8.0`, `net10.0`)
+- **Tedious manual CPM migration** (editing every `.csproj` and resolving conflicts by hand)
+
+NuGetDoctor catches these in milliseconds—locally or in CI—and can fix them automatically with safe `--dry-run` previews.
+
+---
+
+## Quick Start
+
+### Install as a .NET Global Tool
+```bash
+dotnet tool install -g NuGetDoctor
+```
+
+### Run Diagnostics (`check`)
+```bash
+# Pretty terminal report
+nuget-doctor check .
+
+# Fail CI on warnings as well as errors
+nuget-doctor check . --strict
+
+# Output Markdown (for PR comments / GitHub Job Summary) or JSON
+nuget-doctor check . --format markdown
+nuget-doctor check . --format json
+```
+
+### Align Drifted Versions (`align`)
+```bash
+# Preview version alignments without editing files
+nuget-doctor align . --dry-run
+
+# Apply alignments (picks highest SemVer for each drifted package)
+nuget-doctor align .
+```
+
+### Migrate to Central Package Management (`migrate-cpm`)
+```bash
+# Preview Directory.Packages.props creation & .csproj cleanup
+nuget-doctor migrate-cpm . --dry-run
+
+# Apply migration
+nuget-doctor migrate-cpm .
+```
+
+---
+
+## GitHub Action Usage
+
+Add NuGetDoctor to any `.NET` repository's `.github/workflows/` to post a Markdown dependency health report directly to your **GitHub Actions Job Summary**:
+
+```yaml
+name: NuGet Health Check
+
+on: [push, pull_request]
+
+jobs:
+  nuget-doctor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: wwwxiz/nuget-doctor@v1
+        with:
+          path: '.'
+          strict: 'false'
+          write-summary: 'true'
+```
+
+---
+
+## Built-in Diagnostics
+
+| Code | Name | Severity | Description |
+| --- | --- | --- | --- |
+| `ND001` | NuGet Version Drift | Error | Flags packages referenced with multiple different versions across `.csproj` files. |
+| `ND002` | Duplicate Package Reference | Warning | Flags duplicate `<PackageReference>` entries inside the same `.csproj`. |
+| `ND003` | Central Package Management | Info / Error | Recommends CPM for multi-project solutions, and catches inline `Version` conflicts (`NU1008`) or missing `<PackageVersion>` entries when CPM is enabled. |
+| `ND004` | Target Framework Consistency | Warning | Flags inconsistent `<TargetFramework>` versions across projects and warns on End-of-Life `.NET` versions. |
+| `ND005` | C# Project Hygiene | Info | Flags projects missing `<Nullable>enable</Nullable>`. |
+
+---
+
+## Contributing
+
+Contributions are warmly welcomed—especially new diagnostic checks (`ND006+`)! See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup and how to add a new `IDiagnosticCheck`.
+
+## Security
+
+Please see [SECURITY.md](SECURITY.md) for how to report security issues.
+
+## License
+
+MIT © [wwwxiz](LICENSE)

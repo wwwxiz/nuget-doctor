@@ -22,7 +22,7 @@ NuGetDoctor catches these in milliseconds—locally or in CI—and can fix them 
 
 ### Install as a .NET Global Tool
 ```bash
-dotnet tool install -g NuGetDoctor
+dotnet tool install -g Wwwxiz.NuGetDoctor
 ```
 
 ### Run Diagnostics (`check`)

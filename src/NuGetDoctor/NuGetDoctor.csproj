@@ -10,7 +10,7 @@
     <!-- .NET Global Tool & NuGet Package Metadata -->
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>nuget-doctor</ToolCommandName>
-    <PackageId>NuGetDoctor</PackageId>
+    <PackageId>Wwwxiz.NuGetDoctor</PackageId>
     <Version>1.1.0</Version>
     <Authors>wwwxiz</Authors>
     <Description>Diagnose .NET solution &amp; NuGet version drift, target framework mismatches, and safely migrate to Central Package Management (Directory.Packages.props).</Description>

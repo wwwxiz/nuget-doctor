@@ -5,6 +5,13 @@ All notable changes to **NuGetDoctor** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-11
+
+### Added
+- `Directory.Build.props` inheritance in `SolutionScanner` (`<TargetFramework>`, `<Nullable>`, `<ImplicitUsings>`).
+- `nuget-doctor prune [path] [--dry-run]` command to automatically remove unused `<PackageVersion>` entries (`ND006`) and deduplicate `<PackageReference>` items (`ND002`).
+- Opt-in `--check-updates` flag (and `check-updates` GitHub Action input) querying the NuGet.org v3 API concurrently for `ND009` (**Outdated NuGet Package**) and `ND010` (**Deprecated NuGet Package**).
+
 ## [1.1.0] - 2026-12-11
 
 ### Added

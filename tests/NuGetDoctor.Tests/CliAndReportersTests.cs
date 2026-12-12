@@ -53,6 +53,19 @@ public sealed class CliAndReportersTests
     }
 
     [Fact]
+    public void CliParser_ParsesPruneAndCheckUpdates()
+    {
+        var pruneOpts = CliParser.Parse(["prune", ".", "--dry-run"]);
+        Assert.Null(pruneOpts.ErrorMessage);
+        Assert.Equal("prune", pruneOpts.Command);
+        Assert.True(pruneOpts.DryRun);
+
+        var updatesOpts = CliParser.Parse(["check", ".", "--check-updates"]);
+        Assert.Null(updatesOpts.ErrorMessage);
+        Assert.True(updatesOpts.CheckUpdates);
+    }
+
+    [Fact]
     public void MarkdownAndJsonReporters_ProduceValidOutput()
     {
         var report = new DiagnosticReport(

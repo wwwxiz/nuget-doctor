@@ -120,6 +120,52 @@ public sealed class FixersTests : IDisposable
         Assert.Empty(report.Issues);
     }
 
+    [Fact]
+    public void PackagePruner_RemovesUnusedCpmAndDuplicateReferences()
+    {
+        WriteFile("Directory.Packages.props", """
+            <Project>
+              <PropertyGroup>
+                <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageVersion Include="Serilog" Version="4.2.0" />
+                <PackageVersion Include="Unused.Pkg" Version="1.0.0" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        WriteFile("src/App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Serilog" />
+                <PackageReference Include="Serilog" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var scanner = new SolutionScanner();
+        var pruner = new PackagePruner();
+
+        // Dry run reports both removals without touching files.
+        var dryResult = pruner.Prune(scanner.Scan(_tempRoot), dryRun: true);
+        Assert.Single(dryResult.RemovedCentralPackages);
+        Assert.Single(dryResult.RemovedDuplicateReferences);
+        Assert.Contains("Unused.Pkg", File.ReadAllText(Path.Combine(_tempRoot, "Directory.Packages.props")));
+
+        // Real run cleans both files and leaves 0 ND002/ND006 issues.
+        var applied = pruner.Prune(scanner.Scan(_tempRoot), dryRun: false);
+        Assert.Equal(2, applied.TotalRemoved);
+        Assert.DoesNotContain("Unused.Pkg", File.ReadAllText(Path.Combine(_tempRoot, "Directory.Packages.props")));
+
+        var report = new DiagnosticEngine().Analyze(scanner.Scan(_tempRoot));
+        Assert.Empty(report.Issues);
+    }
+
     private void WriteFile(string relativePath, string content)
     {
         var fullPath = Path.Combine(_tempRoot, relativePath);

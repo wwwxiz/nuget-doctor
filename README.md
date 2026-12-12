@@ -37,8 +37,11 @@ dotnet tool install -g Wwwxiz.NuGetDoctor
 
 ### Run Diagnostics (`check`)
 ```bash
-# Pretty terminal report
+# Pretty terminal report (offline & instant)
 nuget-doctor check .
+
+# Include live NuGet.org outdated (ND009) & deprecated (ND010) checks
+nuget-doctor check . --check-updates
 
 # Fail CI on warnings as well as errors
 nuget-doctor check . --strict
@@ -93,6 +96,15 @@ And generates a clean, alphabetically sorted **`Directory.Packages.props`** at y
 </Project>
 ```
 
+### Prune Unused & Duplicate Packages (`prune`)
+```bash
+# Preview unused Directory.Packages.props entries & duplicate PackageReferences
+nuget-doctor prune . --dry-run
+
+# Apply cleanup
+nuget-doctor prune .
+```
+
 ---
 
 ## GitHub Action Usage
@@ -130,6 +142,8 @@ jobs:
 | `ND006` | Unused Central Package Version | Warning | Flags `<PackageVersion>` entries in `Directory.Packages.props` not referenced by any project. |
 | `ND007` | Prerelease Package in Production | Warning | Flags prerelease (`-alpha`, `-beta`, `-rc`, `-preview`) packages in non-test projects. |
 | `ND008` | Floating Package Version | Warning | Flags wildcard versions (`*`, `8.0.*`) that break reproducible builds. |
+| `ND009` | Outdated NuGet Package | Info | *(Opt-in `--check-updates`)* Queries NuGet.org to flag packages with a newer stable version available. |
+| `ND010` | Deprecated NuGet Package | Warning | *(Opt-in `--check-updates`)* Queries NuGet.org to flag deprecated packages and show recommended replacements. |
 
 ---
 

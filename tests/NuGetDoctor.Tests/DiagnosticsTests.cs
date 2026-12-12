@@ -305,6 +305,66 @@ public sealed class DiagnosticsTests : IDisposable
         Assert.Empty(report.Issues);
     }
 
+    [Fact]
+    public void SolutionScanner_InheritsTargetFrameworkAndNullableFromDirectoryBuildProps()
+    {
+        WriteFile("Directory.Build.props", """
+            <Project>
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+                <ImplicitUsings>enable</ImplicitUsings>
+              </PropertyGroup>
+            </Project>
+            """);
+
+        WriteProject("src/App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+            </Project>
+            """);
+
+        var report = ScanAndAnalyze();
+
+        Assert.Empty(report.Issues);
+    }
+
+    [Fact]
+    public void Analyze_DetectsOutdatedAndDeprecatedPackages_ND009_ND010()
+    {
+        WriteProject("src/App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Serilog" Version="3.1.1" />
+                <PackageReference Include="Legacy.Pkg" Version="1.0.0" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var scanner = new SolutionScanner();
+        var baseSnapshot = scanner.Scan(_tempRoot);
+
+        var mockedMetadata = new Dictionary<string, NuGetPackageMetadata>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Serilog"] = new NuGetPackageMetadata("Serilog", "4.2.0", false, null, null),
+            ["Legacy.Pkg"] = new NuGetPackageMetadata("Legacy.Pkg", "1.0.0", true, "No longer maintained", "Modern.Pkg")
+        };
+
+        var enrichedSnapshot = baseSnapshot with { NuGetMetadata = mockedMetadata };
+        var report = new DiagnosticEngine().Analyze(enrichedSnapshot);
+
+        var outdated = Assert.Single(report.Issues, i => i.Code == "ND009");
+        Assert.Contains("3.1.1", outdated.Message);
+        Assert.Contains("4.2.0", outdated.Message);
+
+        var deprecated = Assert.Single(report.Issues, i => i.Code == "ND010");
+        Assert.Equal(DiagnosticSeverity.Warning, deprecated.Severity);
+        Assert.Contains("Modern.Pkg", deprecated.Suggestion);
+    }
+
     private DiagnosticReport ScanAndAnalyze()
     {
         var scanner = new SolutionScanner();

@@ -104,26 +104,29 @@ public sealed class SolutionScanner
         var projectName = Path.GetFileNameWithoutExtension(csprojPath);
         var relativePath = Path.GetRelativePath(rootDir, csprojPath).Replace('\\', '/');
 
+        // Look up nearest Directory.Build.props walking from project directory up to rootDir.
+        var buildPropsDoc = LoadNearestDirectoryBuildProps(Path.GetDirectoryName(csprojPath) ?? rootDir, rootDir);
+
         var tfms = new List<string>();
-        var singleTfm = GetElementValue(doc, "TargetFramework");
+        var singleTfm = GetElementValue(doc, "TargetFramework") ?? GetElementValue(buildPropsDoc, "TargetFramework");
         if (!string.IsNullOrWhiteSpace(singleTfm))
         {
             tfms.Add(singleTfm.Trim());
         }
 
-        var multiTfm = GetElementValue(doc, "TargetFrameworks");
+        var multiTfm = GetElementValue(doc, "TargetFrameworks") ?? GetElementValue(buildPropsDoc, "TargetFrameworks");
         if (!string.IsNullOrWhiteSpace(multiTfm))
         {
             tfms.AddRange(
                 multiTfm.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
 
-        var nullableValue = GetElementValue(doc, "Nullable");
+        var nullableValue = GetElementValue(doc, "Nullable") ?? GetElementValue(buildPropsDoc, "Nullable");
         bool? nullableEnabled = nullableValue is null
             ? null
             : nullableValue.Equals("enable", StringComparison.OrdinalIgnoreCase);
 
-        var implicitUsingsValue = GetElementValue(doc, "ImplicitUsings");
+        var implicitUsingsValue = GetElementValue(doc, "ImplicitUsings") ?? GetElementValue(buildPropsDoc, "ImplicitUsings");
         bool? implicitUsingsEnabled = implicitUsingsValue is null
             ? null
             : implicitUsingsValue.Equals("enable", StringComparison.OrdinalIgnoreCase)
@@ -196,8 +199,43 @@ public sealed class SolutionScanner
         return new CpmInfo(cpmPath, relativePath, isEnabled, centralVersions);
     }
 
-    private static string? GetElementValue(XDocument doc, string localName)
+    private static XDocument? LoadNearestDirectoryBuildProps(string startDir, string rootDir)
     {
+        var normalizedRoot = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var current = Path.GetFullPath(startDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        while (!string.IsNullOrEmpty(current))
+        {
+            var candidate = Path.Combine(current, "Directory.Build.props");
+            if (File.Exists(candidate))
+            {
+                return XDocument.Load(candidate, LoadOptions.PreserveWhitespace);
+            }
+
+            if (current.Equals(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent) || parent.Equals(current, StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            current = parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+
+        return null;
+    }
+
+    private static string? GetElementValue(XDocument? doc, string localName)
+    {
+        if (doc is null)
+        {
+            return null;
+        }
+
         return doc.Descendants()
             .FirstOrDefault(e => e.Name.LocalName.Equals(localName, StringComparison.OrdinalIgnoreCase))?
             .Value?.Trim();

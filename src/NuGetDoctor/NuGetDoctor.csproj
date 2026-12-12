@@ -11,7 +11,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>nuget-doctor</ToolCommandName>
     <PackageId>Wwwxiz.NuGetDoctor</PackageId>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Authors>wwwxiz</Authors>
     <Description>Diagnose .NET solution &amp; NuGet version drift, target framework mismatches, and safely migrate to Central Package Management (Directory.Packages.props).</Description>
     <PackageTags>dotnet;nuget;cpm;central-package-management;cli;tool;diagnostics</PackageTags>

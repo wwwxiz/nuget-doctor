@@ -40,9 +40,10 @@ try
 
     return options.Command switch
     {
-        "check" => RunCheck(snapshot, config, options),
+        "check" => await RunCheckAsync(snapshot, config, options),
         "align" => RunAlign(snapshot, options),
         "migrate-cpm" => RunMigrateCpm(snapshot, options),
+        "prune" => RunPrune(snapshot, options),
         _ => 2
     };
 }
@@ -77,11 +78,27 @@ static int RunInit(string targetPath)
     return 0;
 }
 
-static int RunCheck(
+static async Task<int> RunCheckAsync(
     NuGetDoctor.Models.SolutionSnapshot snapshot,
     NuGetDoctor.Models.NuGetDoctorConfig config,
     CliOptions options)
 {
+    if (options.CheckUpdates)
+    {
+        var packageIds = snapshot.Projects
+            .SelectMany(p => p.Packages)
+            .Select(p => p.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (packageIds.Count > 0)
+        {
+            using var client = new NuGetOrgMetadataClient();
+            var metadata = await client.FetchMetadataAsync(packageIds);
+            snapshot = snapshot with { NuGetMetadata = metadata };
+        }
+    }
+
     var engine = new DiagnosticEngine();
     var report = engine.Analyze(snapshot, config);
 
@@ -189,6 +206,46 @@ static int RunMigrateCpm(NuGetDoctor.Models.SolutionSnapshot snapshot, CliOption
     return 0;
 }
 
+static int RunPrune(NuGetDoctor.Models.SolutionSnapshot snapshot, CliOptions options)
+{
+    var pruner = new PackagePruner();
+    var result = pruner.Prune(snapshot, dryRun: options.DryRun);
+
+    if (result.TotalRemoved == 0)
+    {
+        AnsiConsole.MarkupLine("[green]Nothing to prune — no unused central packages or duplicate references found![/]");
+        return 0;
+    }
+
+    var title = options.DryRun
+        ? "[yellow]Dry-Run: Planned Package Removals[/]"
+        : "[green]Pruned Unused & Duplicate Packages[/]";
+
+    var table = new Table()
+        .Border(TableBorder.Rounded)
+        .Title(title)
+        .AddColumn("File")
+        .AddColumn("Package")
+        .AddColumn("Reason");
+
+    foreach (var item in result.RemovedCentralPackages.Concat(result.RemovedDuplicateReferences))
+    {
+        table.AddRow(
+            Markup.Escape(item.FilePath),
+            $"[red]{Markup.Escape(item.PackageName)}[/]",
+            Markup.Escape(item.Reason));
+    }
+
+    AnsiConsole.Write(table);
+
+    if (options.DryRun)
+    {
+        AnsiConsole.MarkupLine("[grey]No files were modified. Re-run without --dry-run to apply changes.[/]");
+    }
+
+    return 0;
+}
+
 static void PrintHelp()
 {
     Console.WriteLine("""
@@ -201,21 +258,25 @@ static void PrintHelp()
           check [path]          Diagnose NuGet drift, duplicates, CPM, and TFM hygiene (default)
           align [path]          Align drifted NuGet versions across .csproj files to highest SemVer
           migrate-cpm [path]    Migrate solution to Central Package Management (Directory.Packages.props)
+          prune [path]          Remove unused Directory.Packages.props entries & duplicate PackageReferences
           init [path]           Create a starter .nugetdoctor.json configuration file
 
         OPTIONS:
           -f, --format <fmt>    Output format for 'check': terminal | markdown | json (default: terminal)
           -c, --config <path>   Path to a .nugetdoctor.json configuration file
+          --check-updates       Query NuGet.org for outdated (ND009) and deprecated (ND010) packages
           --strict              Exit with code 1 on warnings as well as errors
-          --dry-run             Preview changes for 'align' or 'migrate-cpm' without modifying files
+          --dry-run             Preview changes for 'align', 'migrate-cpm', or 'prune' without editing files
           -h, --help            Show help information
           -v, --version         Show version number
 
         EXAMPLES:
           nuget-doctor check .
+          nuget-doctor check . --check-updates
           nuget-doctor check . --format markdown --strict
           nuget-doctor align . --dry-run
           nuget-doctor migrate-cpm . --dry-run
+          nuget-doctor prune . --dry-run
           nuget-doctor init .
         """);
 }

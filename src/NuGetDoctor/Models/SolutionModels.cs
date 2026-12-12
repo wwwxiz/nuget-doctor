@@ -54,12 +54,23 @@ public sealed record CpmInfo(
     IReadOnlyDictionary<string, string> CentralVersions);
 
 /// <summary>
+/// Live metadata fetched from NuGet.org v3 for a single package (opt-in via --check-updates).
+/// </summary>
+public sealed record NuGetPackageMetadata(
+    string PackageId,
+    string? LatestStableVersion,
+    bool IsDeprecated,
+    string? DeprecationMessage,
+    string? AlternatePackageId);
+
+/// <summary>
 /// Complete scanned state of a .NET repository or solution directory.
 /// </summary>
 public sealed record SolutionSnapshot(
     string RootDirectory,
     IReadOnlyList<ProjectInfo> Projects,
-    CpmInfo? CentralPackageManagement);
+    CpmInfo? CentralPackageManagement,
+    IReadOnlyDictionary<string, NuGetPackageMetadata>? NuGetMetadata = null);
 
 /// <summary>
 /// A single actionable issue discovered by a diagnostic check.

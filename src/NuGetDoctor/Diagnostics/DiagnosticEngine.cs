@@ -24,7 +24,9 @@ public sealed class DiagnosticEngine
         new ProjectHygieneCheck(),
         new UnusedCentralPackageCheck(),
         new PrereleasePackageCheck(),
-        new FloatingVersionCheck()
+        new FloatingVersionCheck(),
+        new OutdatedPackageCheck(),
+        new DeprecatedPackageCheck()
     ];
 
     public DiagnosticReport Analyze(SolutionSnapshot snapshot, NuGetDoctorConfig? config = null)

@@ -361,3 +361,116 @@ public sealed class FloatingVersionCheck : IDiagnosticCheck
         }
     }
 }
+
+/// <summary>
+/// ND009: Detects outdated NuGet packages when live NuGet.org metadata is loaded (--check-updates).
+/// </summary>
+public sealed class OutdatedPackageCheck : IDiagnosticCheck
+{
+    public string Code => "ND009";
+    public string Name => "Outdated NuGet Package";
+
+    public IEnumerable<DiagnosticIssue> Analyze(SolutionSnapshot snapshot)
+    {
+        if (snapshot.NuGetMetadata is null || snapshot.NuGetMetadata.Count == 0)
+        {
+            yield break;
+        }
+
+        var centralVersions = snapshot.CentralPackageManagement?.CentralVersions;
+
+        var effectivePackages = snapshot.Projects
+            .SelectMany(p => p.Packages)
+            .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var group in effectivePackages)
+        {
+            if (!snapshot.NuGetMetadata.TryGetValue(group.Key, out var metadata)
+                || string.IsNullOrWhiteSpace(metadata.LatestStableVersion))
+            {
+                continue;
+            }
+
+            var usedVersions = group
+                .Select(p =>
+                {
+                    if (!string.IsNullOrWhiteSpace(p.Version))
+                    {
+                        return p.Version;
+                    }
+
+                    return centralVersions is not null && centralVersions.TryGetValue(p.Name, out var cv)
+                        ? cv
+                        : null;
+                })
+                .Where(v => !string.IsNullOrWhiteSpace(v) && !v.Contains('*'))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (usedVersions.Count == 0)
+            {
+                continue;
+            }
+
+            var currentHighest = SemVerComparer.PickHighest(usedVersions!);
+            if (SemVerComparer.Instance.Compare(currentHighest, metadata.LatestStableVersion) < 0)
+            {
+                var files = group.Select(p => p.ProjectRelativePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                yield return new DiagnosticIssue(
+                    Code: Code,
+                    Title: $"Outdated package '{group.Key}' ({currentHighest} -> {metadata.LatestStableVersion})",
+                    Severity: DiagnosticSeverity.Info,
+                    Message: $"Package '{group.Key}' is on '{currentHighest}', but '{metadata.LatestStableVersion}' is available on NuGet.org.",
+                    Suggestion: $"Update '{group.Key}' to '{metadata.LatestStableVersion}'.",
+                    AffectedFiles: files);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// ND010: Detects deprecated NuGet packages when live NuGet.org metadata is loaded (--check-updates).
+/// </summary>
+public sealed class DeprecatedPackageCheck : IDiagnosticCheck
+{
+    public string Code => "ND010";
+    public string Name => "Deprecated NuGet Package";
+
+    public IEnumerable<DiagnosticIssue> Analyze(SolutionSnapshot snapshot)
+    {
+        if (snapshot.NuGetMetadata is null || snapshot.NuGetMetadata.Count == 0)
+        {
+            yield break;
+        }
+
+        var referenced = snapshot.Projects
+            .SelectMany(p => p.Packages)
+            .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var group in referenced)
+        {
+            if (!snapshot.NuGetMetadata.TryGetValue(group.Key, out var metadata) || !metadata.IsDeprecated)
+            {
+                continue;
+            }
+
+            var reason = string.IsNullOrWhiteSpace(metadata.DeprecationMessage)
+                ? "Marked as deprecated by its authors on NuGet.org."
+                : metadata.DeprecationMessage;
+
+            var suggestion = !string.IsNullOrWhiteSpace(metadata.AlternatePackageId)
+                ? $"Migrate from '{group.Key}' to the recommended replacement '{metadata.AlternatePackageId}'."
+                : $"Review '{group.Key}' on NuGet.org and migrate to a maintained alternative.";
+
+            yield return new DiagnosticIssue(
+                Code: Code,
+                Title: $"Deprecated package '{group.Key}'",
+                Severity: DiagnosticSeverity.Warning,
+                Message: $"Package '{group.Key}' is deprecated on NuGet.org: {reason}",
+                Suggestion: suggestion,
+                AffectedFiles: group.Select(p => p.ProjectRelativePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+        }
+    }
+}

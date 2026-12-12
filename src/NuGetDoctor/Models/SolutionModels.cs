@@ -54,6 +54,13 @@ public sealed record CpmInfo(
     IReadOnlyDictionary<string, string> CentralVersions);
 
 /// <summary>
+/// A known security vulnerability advisory reported by NuGet.org for a specific package version.
+/// </summary>
+public sealed record PackageVulnerability(
+    string Severity,
+    string AdvisoryUrl);
+
+/// <summary>
 /// Live metadata fetched from NuGet.org v3 for a single package (opt-in via --check-updates).
 /// </summary>
 public sealed record NuGetPackageMetadata(
@@ -61,7 +68,8 @@ public sealed record NuGetPackageMetadata(
     string? LatestStableVersion,
     bool IsDeprecated,
     string? DeprecationMessage,
-    string? AlternatePackageId);
+    string? AlternatePackageId,
+    IReadOnlyDictionary<string, IReadOnlyList<PackageVulnerability>>? VulnerabilitiesByVersion = null);
 
 /// <summary>
 /// Complete scanned state of a .NET repository or solution directory.

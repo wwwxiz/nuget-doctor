@@ -365,6 +365,74 @@ public sealed class DiagnosticsTests : IDisposable
         Assert.Contains("Modern.Pkg", deprecated.Suggestion);
     }
 
+    [Fact]
+    public void Analyze_DetectsKnownSecurityVulnerabilities_ND011()
+    {
+        WriteProject("src/App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Newtonsoft.Json" Version="12.0.1" />
+                <PackageReference Include="MinorLib" Version="1.0.0" />
+                <PackageReference Include="SafeLib" Version="2.0.0" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var scanner = new SolutionScanner();
+        var baseSnapshot = scanner.Scan(_tempRoot);
+
+        var mockedMetadata = new Dictionary<string, NuGetPackageMetadata>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Newtonsoft.Json"] = new NuGetPackageMetadata(
+                "Newtonsoft.Json",
+                "13.0.3",
+                false,
+                null,
+                null,
+                new Dictionary<string, IReadOnlyList<PackageVulnerability>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["12.0.1"] = [new PackageVulnerability("High", "https://github.com/advisories/GHSA-5crp-9r3c-p9vr")]
+                }),
+            ["MinorLib"] = new NuGetPackageMetadata(
+                "MinorLib",
+                "1.1.0",
+                false,
+                null,
+                null,
+                new Dictionary<string, IReadOnlyList<PackageVulnerability>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["1.0.0"] = [new PackageVulnerability("Moderate", "https://github.com/advisories/GHSA-0000")]
+                }),
+            ["SafeLib"] = new NuGetPackageMetadata(
+                "SafeLib",
+                "2.0.0",
+                false,
+                null,
+                null,
+                new Dictionary<string, IReadOnlyList<PackageVulnerability>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["1.0.0"] = [new PackageVulnerability("Critical", "https://github.com/advisories/GHSA-old")]
+                })
+        };
+
+        var report = new DiagnosticEngine().Analyze(baseSnapshot with { NuGetMetadata = mockedMetadata });
+
+        var cveIssues = report.Issues.Where(i => i.Code == "ND011").ToList();
+        Assert.Equal(2, cveIssues.Count);
+
+        var high = Assert.Single(cveIssues, i => i.Title.Contains("Newtonsoft.Json"));
+        Assert.Equal(DiagnosticSeverity.Error, high.Severity);
+        Assert.Contains("GHSA-5crp-9r3c-p9vr", high.Message);
+        Assert.Contains("13.0.3", high.Suggestion);
+
+        var moderate = Assert.Single(cveIssues, i => i.Title.Contains("MinorLib"));
+        Assert.Equal(DiagnosticSeverity.Warning, moderate.Severity);
+    }
+
     private DiagnosticReport ScanAndAnalyze()
     {
         var scanner = new SolutionScanner();

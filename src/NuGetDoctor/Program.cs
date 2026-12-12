@@ -93,8 +93,29 @@ static async Task<int> RunCheckAsync(
 
         if (packageIds.Count > 0)
         {
+            var centralVersions = snapshot.CentralPackageManagement?.CentralVersions;
+            var referencedVersions = new Dictionary<string, IReadOnlySet<string>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var group in snapshot.Projects.SelectMany(p => p.Packages).GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                var versions = group
+                    .Select(p => !string.IsNullOrWhiteSpace(p.Version)
+                        ? p.Version
+                        : centralVersions is not null && centralVersions.TryGetValue(p.Name, out var cv)
+                            ? cv
+                            : null)
+                    .Where(v => !string.IsNullOrWhiteSpace(v) && !v.Contains('*'))
+                    .Select(v => v!)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                if (versions.Count > 0)
+                {
+                    referencedVersions[group.Key] = versions;
+                }
+            }
+
             using var client = new NuGetOrgMetadataClient();
-            var metadata = await client.FetchMetadataAsync(packageIds);
+            var metadata = await client.FetchMetadataAsync(packageIds, referencedVersions);
             snapshot = snapshot with { NuGetMetadata = metadata };
         }
     }
@@ -106,6 +127,9 @@ static async Task<int> RunCheckAsync(
     {
         case OutputFormat.Json:
             Console.WriteLine(JsonReporter.Format(report));
+            break;
+        case OutputFormat.Sarif:
+            Console.WriteLine(SarifReporter.Format(report));
             break;
         case OutputFormat.Markdown:
             Console.WriteLine(MarkdownReporter.Format(report));
@@ -262,9 +286,9 @@ static void PrintHelp()
           init [path]           Create a starter .nugetdoctor.json configuration file
 
         OPTIONS:
-          -f, --format <fmt>    Output format for 'check': terminal | markdown | json (default: terminal)
+          -f, --format <fmt>    Output format for 'check': terminal | markdown | json | sarif (default: terminal)
           -c, --config <path>   Path to a .nugetdoctor.json configuration file
-          --check-updates       Query NuGet.org for outdated (ND009) and deprecated (ND010) packages
+          --check-updates       Query NuGet.org for outdated (ND009), deprecated (ND010), & CVEs (ND011)
           --strict              Exit with code 1 on warnings as well as errors
           --dry-run             Preview changes for 'align', 'migrate-cpm', or 'prune' without editing files
           -h, --help            Show help information

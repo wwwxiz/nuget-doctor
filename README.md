@@ -46,9 +46,10 @@ nuget-doctor check . --check-updates
 # Fail CI on warnings as well as errors
 nuget-doctor check . --strict
 
-# Output Markdown (for PR comments / GitHub Job Summary) or JSON
+# Output Markdown, JSON, or SARIF 2.1.0 (for GitHub Code Scanning)
 nuget-doctor check . --format markdown
 nuget-doctor check . --format json
+nuget-doctor check . --format sarif > nuget-doctor.sarif
 ```
 
 ### Align Drifted Versions (`align`)
@@ -119,13 +120,33 @@ on: [push, pull_request]
 jobs:
   nuget-doctor:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # only needed if comment-pr is 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: wwwxiz/nuget-doctor@v1
         with:
           path: '.'
           strict: 'false'
+          check-updates: 'true'
           write-summary: 'true'
+          comment-pr: 'true'
+```
+
+### GitHub Code Scanning (SARIF 2.1.0)
+
+Upload `NuGetDoctor` findings (including `ND011` CVEs) directly into GitHub's **Security → Code Scanning** tab:
+
+```yaml
+- name: Run NuGetDoctor (SARIF)
+  run: nuget-doctor check . --check-updates --format sarif > nuget-doctor.sarif
+  continue-on-error: true
+
+- name: Upload SARIF to GitHub Security
+  uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: nuget-doctor.sarif
 ```
 
 ---
@@ -144,6 +165,7 @@ jobs:
 | `ND008` | Floating Package Version | Warning | Flags wildcard versions (`*`, `8.0.*`) that break reproducible builds. |
 | `ND009` | Outdated NuGet Package | Info | *(Opt-in `--check-updates`)* Queries NuGet.org to flag packages with a newer stable version available. |
 | `ND010` | Deprecated NuGet Package | Warning | *(Opt-in `--check-updates`)* Queries NuGet.org to flag deprecated packages and show recommended replacements. |
+| `ND011` | Known Security Vulnerability | Error / Warning | *(Opt-in `--check-updates`)* Queries NuGet.org CVE advisories for your exact package versions (High/Critical = Error, Low/Moderate = Warning). |
 
 ---
 

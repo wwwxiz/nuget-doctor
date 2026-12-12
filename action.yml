@@ -16,13 +16,17 @@ inputs:
     required: false
     default: 'false'
   check-updates:
-    description: 'Query NuGet.org for outdated (ND009) and deprecated (ND010) packages (true/false)'
+    description: 'Query NuGet.org for outdated (ND009), deprecated (ND010), and vulnerable (ND011) packages (true/false)'
     required: false
     default: 'false'
   write-summary:
     description: 'Write the Markdown report to GitHub Actions Job Summary (true/false)'
     required: false
     default: 'true'
+  comment-pr:
+    description: 'Post or update a Markdown report comment on Pull Requests (requires pull-requests: write permission)'
+    required: false
+    default: 'false'
 
 runs:
   using: 'composite'
@@ -34,6 +38,8 @@ runs:
 
     - name: Run NuGetDoctor
       shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
       run: |
         ARGS=("check" "${{ inputs.path }}" "--format" "markdown")
         if [ "${{ inputs.strict }}" = "true" ]; then
@@ -51,6 +57,23 @@ runs:
         echo "$OUTPUT"
         if [ "${{ inputs.write-summary }}" = "true" ] && [ -n "$GITHUB_STEP_SUMMARY" ]; then
           echo "$OUTPUT" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        if [ "${{ inputs.comment-pr }}" = "true" ] && [ "${{ github.event_name }}" = "pull_request" ]; then
+          PR_NUMBER="${{ github.event.pull_request.number }}"
+          MARKER="<!-- nuget-doctor-report -->"
+          BODY="${MARKER}"$'\n'"${OUTPUT}"
+
+          EXISTING_ID=$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" \
+            --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1)
+
+          if [ -n "$EXISTING_ID" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/${EXISTING_ID}" \
+              -f body="$BODY" >/dev/null
+          else
+            gh api -X POST "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" \
+              -f body="$BODY" >/dev/null
+          fi
         fi
 
         exit $EXIT_CODE

@@ -4,7 +4,8 @@ public enum OutputFormat
 {
     Terminal,
     Markdown,
-    Json
+    Json,
+    Sarif
 }
 
 public sealed record CliOptions(
@@ -97,14 +98,14 @@ public static class CliParser
                 if (i + 1 >= args.Length)
                 {
                     return new CliOptions(command, targetPath, format, strict, dryRun, false, false, configPath, checkUpdates,
-                        "Missing value for --format. Expected: terminal, markdown, or json.");
+                        "Missing value for --format. Expected: terminal, markdown, json, or sarif.");
                 }
 
                 var formatRaw = args[++i];
                 if (!Enum.TryParse<OutputFormat>(formatRaw, ignoreCase: true, out format))
                 {
                     return new CliOptions(command, targetPath, format, strict, dryRun, false, false, configPath, checkUpdates,
-                        $"Invalid --format value '{formatRaw}'. Expected: terminal, markdown, or json.");
+                        $"Invalid --format value '{formatRaw}'. Expected: terminal, markdown, json, or sarif.");
                 }
 
                 continue;

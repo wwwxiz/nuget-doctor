@@ -474,3 +474,88 @@ public sealed class DeprecatedPackageCheck : IDiagnosticCheck
         }
     }
 }
+
+/// <summary>
+/// ND011: Detects known security vulnerabilities (CVEs) for the exact package versions
+/// referenced in the solution when live NuGet.org metadata is loaded (--check-updates).
+/// </summary>
+public sealed class KnownVulnerabilityCheck : IDiagnosticCheck
+{
+    public string Code => "ND011";
+    public string Name => "Known Security Vulnerability";
+
+    public IEnumerable<DiagnosticIssue> Analyze(SolutionSnapshot snapshot)
+    {
+        if (snapshot.NuGetMetadata is null || snapshot.NuGetMetadata.Count == 0)
+        {
+            yield break;
+        }
+
+        var centralVersions = snapshot.CentralPackageManagement?.CentralVersions;
+
+        var referenced = snapshot.Projects
+            .SelectMany(p => p.Packages)
+            .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var group in referenced)
+        {
+            if (!snapshot.NuGetMetadata.TryGetValue(group.Key, out var metadata)
+                || metadata.VulnerabilitiesByVersion is null
+                || metadata.VulnerabilitiesByVersion.Count == 0)
+            {
+                continue;
+            }
+
+            // Check each distinct referenced version of this package.
+            var byVersion = group
+                .Select(p => new
+                {
+                    Package = p,
+                    Version = !string.IsNullOrWhiteSpace(p.Version)
+                        ? p.Version
+                        : centralVersions is not null && centralVersions.TryGetValue(p.Name, out var cv)
+                            ? cv
+                            : null
+                })
+                .Where(x => !string.IsNullOrWhiteSpace(x.Version))
+                .GroupBy(x => x.Version!, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var versionGroup in byVersion)
+            {
+                if (!metadata.VulnerabilitiesByVersion.TryGetValue(versionGroup.Key, out var vulns)
+                    || vulns.Count == 0)
+                {
+                    continue;
+                }
+
+                var isHighOrCritical = vulns.Any(v =>
+                    v.Severity.Equals("High", StringComparison.OrdinalIgnoreCase)
+                    || v.Severity.Equals("Critical", StringComparison.OrdinalIgnoreCase));
+
+                var severity = isHighOrCritical ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning;
+                var highestLabel = vulns.Any(v => v.Severity.Equals("Critical", StringComparison.OrdinalIgnoreCase))
+                    ? "Critical"
+                    : vulns.Any(v => v.Severity.Equals("High", StringComparison.OrdinalIgnoreCase))
+                        ? "High"
+                        : vulns[0].Severity;
+
+                var advisoryList = string.Join(
+                    ", ",
+                    vulns.Select(v => string.IsNullOrWhiteSpace(v.AdvisoryUrl) ? v.Severity : $"{v.Severity} ({v.AdvisoryUrl})"));
+
+                var suggestion = !string.IsNullOrWhiteSpace(metadata.LatestStableVersion)
+                    ? $"Upgrade '{group.Key}' from '{versionGroup.Key}' to patched version '{metadata.LatestStableVersion}'."
+                    : $"Upgrade '{group.Key}' from '{versionGroup.Key}' to a patched release.";
+
+                yield return new DiagnosticIssue(
+                    Code: Code,
+                    Title: $"{highestLabel} vulnerability in '{group.Key}' ({versionGroup.Key})",
+                    Severity: severity,
+                    Message: $"Package '{group.Key}' {versionGroup.Key} has {vulns.Count} known security advisory(ies): {advisoryList}.",
+                    Suggestion: suggestion,
+                    AffectedFiles: versionGroup.Select(x => x.Package.ProjectRelativePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+            }
+        }
+    }
+}

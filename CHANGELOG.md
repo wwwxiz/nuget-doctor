@@ -5,6 +5,13 @@ All notable changes to **NuGetDoctor** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-12
+
+### Added
+- `ND011` (**Known Security Vulnerability / CVE**): Inspects NuGet.org v3 advisories for the exact referenced package versions (`--check-updates`), flagging High/Critical CVEs as Errors and Low/Moderate as Warnings with advisory links.
+- **SARIF 2.1.0 Output (`--format sarif`)**: Native integration with GitHub Code Scanning (`github/codeql-action/upload-sarif@v3`).
+- **Auto-Updating Pull Request Comments** in `action.yml` (`comment-pr: 'true'`) using a single `<!-- nuget-doctor-report -->` comment per PR.
+
 ## [1.2.0] - 2026-12-11
 
 ### Added

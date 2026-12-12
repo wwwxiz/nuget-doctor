@@ -11,12 +11,13 @@ public interface INuGetMetadataClient
 {
     Task<IReadOnlyDictionary<string, NuGetPackageMetadata>> FetchMetadataAsync(
         IEnumerable<string> packageIds,
+        IReadOnlyDictionary<string, IReadOnlySet<string>>? referencedVersionsByPackage = null,
         CancellationToken cancellationToken = default);
 }
 
 /// <summary>
 /// Queries the official NuGet.org v3 registration API concurrently to determine
-/// latest stable versions and package deprecation metadata.
+/// latest stable versions, deprecation metadata, and per-version CVE vulnerabilities.
 /// </summary>
 public sealed class NuGetOrgMetadataClient : INuGetMetadataClient, IDisposable
 {
@@ -41,13 +42,14 @@ public sealed class NuGetOrgMetadataClient : INuGetMetadataClient, IDisposable
             {
                 Timeout = TimeSpan.FromSeconds(10)
             };
-            _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("NuGetDoctor/1.2.0");
+            _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("NuGetDoctor/1.3.0");
             _ownsHttpClient = true;
         }
     }
 
     public async Task<IReadOnlyDictionary<string, NuGetPackageMetadata>> FetchMetadataAsync(
         IEnumerable<string> packageIds,
+        IReadOnlyDictionary<string, IReadOnlySet<string>>? referencedVersionsByPackage = null,
         CancellationToken cancellationToken = default)
     {
         var distinctIds = packageIds
@@ -64,7 +66,10 @@ public sealed class NuGetOrgMetadataClient : INuGetMetadataClient, IDisposable
             await throttle.WaitAsync(cancellationToken);
             try
             {
-                var metadata = await FetchSinglePackageAsync(id, cancellationToken);
+                IReadOnlySet<string>? targetVersions = null;
+                referencedVersionsByPackage?.TryGetValue(id, out targetVersions);
+
+                var metadata = await FetchSinglePackageAsync(id, targetVersions, cancellationToken);
                 if (metadata is not null)
                 {
                     lock (gate)
@@ -87,7 +92,10 @@ public sealed class NuGetOrgMetadataClient : INuGetMetadataClient, IDisposable
         return results;
     }
 
-    private async Task<NuGetPackageMetadata?> FetchSinglePackageAsync(string packageId, CancellationToken cancellationToken)
+    private async Task<NuGetPackageMetadata?> FetchSinglePackageAsync(
+        string packageId,
+        IReadOnlySet<string>? targetVersions,
+        CancellationToken cancellationToken)
     {
         var url = $"{RegistrationBaseUrl}{packageId.ToLowerInvariant()}/index.json";
         using var response = await _httpClient.GetAsync(url, cancellationToken);
@@ -104,15 +112,25 @@ public sealed class NuGetOrgMetadataClient : INuGetMetadataClient, IDisposable
             return null;
         }
 
-        // Inspect pages from newest to oldest to quickly locate the latest listed stable version.
         var stableVersions = new List<string>();
+        var vulnerabilitiesByVersion = new Dictionary<string, IReadOnlyList<PackageVulnerability>>(StringComparer.OrdinalIgnoreCase);
         bool isDeprecated = false;
         string? deprecationMessage = null;
         string? alternatePackageId = null;
 
+        // Inspect pages newest-to-oldest. Always scan until we find the latest stable version,
+        // AND also scan any earlier page whose [lower, upper] range covers a referenced version.
         for (var i = pages.GetArrayLength() - 1; i >= 0; i--)
         {
             var page = pages[i];
+            var needLatest = stableVersions.Count == 0;
+            var needForTargetVersion = PageMayContainTargetVersion(page, targetVersions);
+
+            if (!needLatest && !needForTargetVersion)
+            {
+                continue;
+            }
+
             JsonDocument? externalPageDoc = null;
             try
             {
@@ -148,14 +166,26 @@ public sealed class NuGetOrgMetadataClient : INuGetMetadataClient, IDisposable
                         continue;
                     }
 
-                    var listed = !catalog.TryGetProperty("listed", out var listedProp) || listedProp.GetBoolean();
-                    if (!listed)
+                    var version = catalog.TryGetProperty("version", out var verProp) ? verProp.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(version))
                     {
                         continue;
                     }
 
-                    var version = catalog.TryGetProperty("version", out var verProp) ? verProp.GetString() : null;
-                    if (string.IsNullOrWhiteSpace(version))
+                    // Extract any known security vulnerabilities for this exact version (even if unlisted).
+                    if (catalog.TryGetProperty("vulnerabilities", out var vulnsProp)
+                        && vulnsProp.ValueKind == JsonValueKind.Array
+                        && vulnsProp.GetArrayLength() > 0)
+                    {
+                        var vulnList = ParseVulnerabilities(vulnsProp);
+                        if (vulnList.Count > 0)
+                        {
+                            vulnerabilitiesByVersion[version] = vulnList;
+                        }
+                    }
+
+                    var listed = !catalog.TryGetProperty("listed", out var listedProp) || listedProp.GetBoolean();
+                    if (!listed)
                     {
                         continue;
                     }
@@ -188,12 +218,6 @@ public sealed class NuGetOrgMetadataClient : INuGetMetadataClient, IDisposable
                         stableVersions.Add(version);
                     }
                 }
-
-                // Once we found stable versions on the newest page, no need to walk older pages.
-                if (stableVersions.Count > 0)
-                {
-                    break;
-                }
             }
             finally
             {
@@ -210,7 +234,65 @@ public sealed class NuGetOrgMetadataClient : INuGetMetadataClient, IDisposable
             LatestStableVersion: latestStable,
             IsDeprecated: isDeprecated,
             DeprecationMessage: deprecationMessage,
-            AlternatePackageId: alternatePackageId);
+            AlternatePackageId: alternatePackageId,
+            VulnerabilitiesByVersion: vulnerabilitiesByVersion.Count > 0 ? vulnerabilitiesByVersion : null);
+    }
+
+    private static bool PageMayContainTargetVersion(JsonElement page, IReadOnlySet<string>? targetVersions)
+    {
+        if (targetVersions is null || targetVersions.Count == 0)
+        {
+            return false;
+        }
+
+        var lower = page.TryGetProperty("lower", out var lowerProp) ? lowerProp.GetString() : null;
+        var upper = page.TryGetProperty("upper", out var upperProp) ? upperProp.GetString() : null;
+        if (string.IsNullOrWhiteSpace(lower) || string.IsNullOrWhiteSpace(upper))
+        {
+            return true;
+        }
+
+        foreach (var target in targetVersions)
+        {
+            if (SemVerComparer.Instance.Compare(target, lower) >= 0
+                && SemVerComparer.Instance.Compare(target, upper) <= 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static List<PackageVulnerability> ParseVulnerabilities(JsonElement vulnsArray)
+    {
+        var list = new List<PackageVulnerability>();
+        foreach (var item in vulnsArray.EnumerateArray())
+        {
+            var rawSeverity = item.TryGetProperty("severity", out var sevProp)
+                ? sevProp.ValueKind == JsonValueKind.Number
+                    ? sevProp.GetInt32().ToString()
+                    : sevProp.GetString()
+                : null;
+
+            var severity = rawSeverity switch
+            {
+                "0" => "Low",
+                "1" => "Moderate",
+                "2" => "High",
+                "3" => "Critical",
+                { Length: > 0 } s => s,
+                _ => "Unknown"
+            };
+
+            var advisoryUrl = item.TryGetProperty("advisoryUrl", out var urlProp)
+                ? urlProp.GetString() ?? string.Empty
+                : string.Empty;
+
+            list.Add(new PackageVulnerability(severity, advisoryUrl));
+        }
+
+        return list;
     }
 
     public void Dispose()

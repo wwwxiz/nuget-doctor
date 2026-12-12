@@ -63,6 +63,49 @@ public sealed class CliAndReportersTests
         var updatesOpts = CliParser.Parse(["check", ".", "--check-updates"]);
         Assert.Null(updatesOpts.ErrorMessage);
         Assert.True(updatesOpts.CheckUpdates);
+
+        var sarifOpts = CliParser.Parse(["check", ".", "--format", "sarif"]);
+        Assert.Null(sarifOpts.ErrorMessage);
+        Assert.Equal(OutputFormat.Sarif, sarifOpts.Format);
+    }
+
+    [Fact]
+    public void SarifReporter_ProducesValidSarif210Output()
+    {
+        var report = new DiagnosticReport(
+            RootDirectory: "/repo",
+            TimestampUtc: DateTimeOffset.UtcNow,
+            ProjectCount: 1,
+            TotalPackageReferences: 1,
+            UniquePackageCount: 1,
+            UsesCentralPackageManagement: false,
+            Issues:
+            [
+                new DiagnosticIssue(
+                    Code: "ND011",
+                    Title: "High vulnerability in 'Newtonsoft.Json' (12.0.1)",
+                    Severity: DiagnosticSeverity.Error,
+                    Message: "Known CVE advisory.",
+                    Suggestion: "Upgrade to 13.0.3.",
+                    AffectedFiles: ["src/App/App.csproj"])
+            ]);
+
+        var sarif = SarifReporter.Format(report);
+        using var doc = JsonDocument.Parse(sarif);
+
+        Assert.Equal("2.1.0", doc.RootElement.GetProperty("version").GetString());
+        var run = doc.RootElement.GetProperty("runs")[0];
+        Assert.Equal("NuGetDoctor", run.GetProperty("tool").GetProperty("driver").GetProperty("name").GetString());
+
+        var result = run.GetProperty("results")[0];
+        Assert.Equal("ND011", result.GetProperty("ruleId").GetString());
+        Assert.Equal("error", result.GetProperty("level").GetString());
+        var uri = result.GetProperty("locations")[0]
+            .GetProperty("physicalLocation")
+            .GetProperty("artifactLocation")
+            .GetProperty("uri")
+            .GetString();
+        Assert.Equal("src/App/App.csproj", uri);
     }
 
     [Fact]

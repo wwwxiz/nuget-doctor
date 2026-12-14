@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-14
+
 ### Added
 - `nuget-doctor align-tfm [path] [--to <tfm>] [--dry-run]` aligns `<TargetFramework>` across single-target projects, on the framework ND004 picks (most common, newest on a tie) or the one given with `--to`. It edits only the framework value, preserving the rest of each `.csproj` byte for byte (formatting, comments, BOM, line endings). Projects whose framework is inherited, comes from an MSBuild property, is conditional, or that multi-target are skipped and reported with the reason.
 
 ### Changed
 - `ND004` (**Inconsistent target frameworks**) now names the projects that are out of line and the framework they should move to (the most common one, or the newest on a tie), and points to `align-tfm`. Its affected files list only those outlier projects instead of every project in the solution.
 - Terminal and Markdown reports now show each issue's affected files (up to 5, then "and N more"); previously only SARIF output included them.
+
+### Fixed
+- Markdown reports (job summaries, PR comments) escape `<` and `>`, so text like `<TargetFramework>` is no longer hidden as HTML when GitHub renders it.
 
 ## [1.3.1] - 2026-12-14
 

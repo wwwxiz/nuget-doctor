@@ -43,7 +43,7 @@ nuget-doctor check .
 # Include live NuGet.org outdated (ND009) & deprecated (ND010) checks
 nuget-doctor check . --check-updates
 
-# Fail CI on warnings as well as errors
+# Fail CI on warnings as well as errors (and when no .NET projects are found)
 nuget-doctor check . --strict
 
 # Output Markdown, JSON, or SARIF 2.1.0 (for GitHub Code Scanning)

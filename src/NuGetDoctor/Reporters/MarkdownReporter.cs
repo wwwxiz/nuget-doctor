@@ -13,7 +13,9 @@ public static class MarkdownReporter
     {
         var sb = new StringBuilder();
 
-        var statusEmoji = report.ErrorCount > 0
+        var statusEmoji = report.ProjectCount == 0
+            ? "➖ No .NET Projects Found"
+            : report.ErrorCount > 0
             ? "❌ Unhealthy"
             : report.WarningCount > 0
                 ? "⚠️ Needs Attention"
@@ -30,6 +32,12 @@ public static class MarkdownReporter
         sb.AppendLine($"| Central Package Management | {(report.UsesCentralPackageManagement ? "✅ Enabled" : "➖ Not Enabled")} |");
         sb.AppendLine($"| Diagnostics | ❌ {report.ErrorCount} error(s) · ⚠️ {report.WarningCount} warning(s) · ℹ️ {report.InfoCount} info |");
         sb.AppendLine();
+
+        if (report.ProjectCount == 0 && report.Issues.Count == 0)
+        {
+            sb.AppendLine($"> ⚠️ {TerminalReporter.NoProjectsMessage.Replace(".nugetdoctor.json", "`.nugetdoctor.json`")}");
+            return sb.ToString();
+        }
 
         if (report.Issues.Count == 0)
         {

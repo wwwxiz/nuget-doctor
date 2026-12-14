@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Scanning a folder with no `.csproj` files no longer reports "HEALTHY — Your .NET solution looks great!". The terminal and Markdown reports now say no .NET projects were found and nothing was checked, and `align`, `align-tfm`, `migrate-cpm` and `prune` say the same instead of "already aligned". With `--strict`, `check` exits 1 when no projects are found, so a wrong path in CI fails instead of passing silently.
+
 ## [1.4.1] - 2026-12-14
 
 ### Fixed

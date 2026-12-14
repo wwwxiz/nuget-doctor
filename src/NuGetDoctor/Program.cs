@@ -38,6 +38,13 @@ try
     var scanner = new SolutionScanner();
     var snapshot = scanner.Scan(options.TargetPath, config);
 
+    // Fixers have nothing to do without projects; say so rather than "already aligned".
+    if (snapshot.Projects.Count == 0 && options.Command != "check")
+    {
+        AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(TerminalReporter.NoProjectsMessage)}[/]");
+        return 0;
+    }
+
     return options.Command switch
     {
         "check" => await RunCheckAsync(snapshot, config, options),
@@ -147,6 +154,13 @@ static async Task<int> RunCheckAsync(
 
     if (options.Strict && report.WarningCount > 0)
     {
+        return 1;
+    }
+
+    // In strict (CI) mode an empty scan is a failure: it usually means a wrong path.
+    if (options.Strict && report.ProjectCount == 0)
+    {
+        Console.Error.WriteLine("Error: --strict: no .NET projects found under the target path.");
         return 1;
     }
 
@@ -365,7 +379,7 @@ static void PrintHelp()
           -f, --format <fmt>    Output format for 'check': terminal | markdown | json | sarif (default: terminal)
           -c, --config <path>   Path to a .nugetdoctor.json configuration file
           --check-updates       Query NuGet.org for outdated (ND009), deprecated (ND010), & CVEs (ND011)
-          --strict              Exit with code 1 on warnings as well as errors
+          --strict              Exit with code 1 on warnings as well as errors, or if no projects are found
           --to <tfm>            Target framework for 'align-tfm' (e.g. net10.0); default: most common
           --dry-run             Preview changes for 'align', 'align-tfm', 'migrate-cpm', or 'prune' without editing files
           -h, --help            Show help information

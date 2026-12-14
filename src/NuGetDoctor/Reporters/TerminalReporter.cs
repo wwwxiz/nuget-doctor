@@ -8,11 +8,20 @@ namespace NuGetDoctor.Reporters;
 /// </summary>
 public static class TerminalReporter
 {
+    /// <summary>Shown instead of a "healthy" verdict when the scan found nothing to check.</summary>
+    public const string NoProjectsMessage =
+        "No .NET projects (.csproj) were found under this path, so nothing was checked. "
+        + "Check the path, or the ignorePaths in .nugetdoctor.json.";
+
     public static void Render(DiagnosticReport report, IAnsiConsole? console = null)
     {
         var output = console ?? AnsiConsole.Console;
 
-        var statusBadge = report.ErrorCount > 0
+        var noProjects = report.ProjectCount == 0;
+
+        var statusBadge = noProjects
+            ? "[bold yellow]NO .NET PROJECTS FOUND[/]"
+            : report.ErrorCount > 0
             ? "[bold red]UNHEALTHY[/]"
             : report.WarningCount > 0
                 ? "[bold yellow]NEEDS ATTENTION[/]"
@@ -37,10 +46,16 @@ public static class TerminalReporter
         var panel = new Panel(summaryGrid)
             .Header("[bold cyan] NuGetDoctor Report [/]")
             .Border(BoxBorder.Rounded)
-            .BorderColor(report.ErrorCount > 0 ? Color.Red : report.WarningCount > 0 ? Color.Yellow : Color.Green);
+            .BorderColor(report.ErrorCount > 0 ? Color.Red : report.WarningCount > 0 || noProjects ? Color.Yellow : Color.Green);
 
         output.Write(panel);
         output.WriteLine();
+
+        if (noProjects && report.Issues.Count == 0)
+        {
+            output.MarkupLine($"[yellow]{Markup.Escape(NoProjectsMessage)}[/]");
+            return;
+        }
 
         if (report.Issues.Count == 0)
         {

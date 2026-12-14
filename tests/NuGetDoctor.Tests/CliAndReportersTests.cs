@@ -2,6 +2,7 @@ using System.Text.Json;
 using NuGetDoctor.Cli;
 using NuGetDoctor.Models;
 using NuGetDoctor.Reporters;
+using Spectre.Console;
 using Xunit;
 
 namespace NuGetDoctor.Tests;
@@ -107,6 +108,62 @@ public sealed class CliAndReportersTests
         {
             Directory.Delete(name);
         }
+    }
+
+    [Fact]
+    public void TerminalReporter_ZeroProjects_SaysNothingWasChecked()
+    {
+        var output = RenderTerminal(EmptyReport(projectCount: 0));
+
+        Assert.Contains("NO .NET PROJECTS FOUND", output);
+        Assert.Contains("No .NET projects (.csproj) were found", output);
+        Assert.DoesNotContain("HEALTHY", output);
+        Assert.DoesNotContain("looks great", output);
+    }
+
+    [Fact]
+    public void TerminalReporter_ProjectsWithoutIssues_IsHealthy()
+    {
+        var output = RenderTerminal(EmptyReport(projectCount: 2));
+
+        Assert.Contains("HEALTHY", output);
+        Assert.Contains("looks great", output);
+        Assert.DoesNotContain("NO .NET PROJECTS", output);
+    }
+
+    [Fact]
+    public void MarkdownReporter_ZeroProjects_SaysNothingWasChecked()
+    {
+        var markdown = MarkdownReporter.Format(EmptyReport(projectCount: 0));
+
+        Assert.Contains("No .NET Projects Found", markdown);
+        Assert.Contains("`.nugetdoctor.json`", markdown);
+        Assert.DoesNotContain("Healthy", markdown);
+        Assert.DoesNotContain("looks healthy", markdown);
+    }
+
+    private static DiagnosticReport EmptyReport(int projectCount) => new(
+        RootDirectory: "/repo",
+        TimestampUtc: DateTimeOffset.UtcNow,
+        ProjectCount: projectCount,
+        TotalPackageReferences: 0,
+        UniquePackageCount: 0,
+        UsesCentralPackageManagement: false,
+        Issues: []);
+
+    private static string RenderTerminal(DiagnosticReport report)
+    {
+        var writer = new StringWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(writer),
+        });
+        console.Profile.Width = 200;
+
+        TerminalReporter.Render(report, console);
+        return writer.ToString();
     }
 
     [Fact]

@@ -42,6 +42,7 @@ try
     {
         "check" => await RunCheckAsync(snapshot, config, options),
         "align" => RunAlign(snapshot, options),
+        "align-tfm" => RunAlignTfm(snapshot, options),
         "migrate-cpm" => RunMigrateCpm(snapshot, options),
         "prune" => RunPrune(snapshot, options),
         _ => 2
@@ -194,6 +195,80 @@ static int RunAlign(NuGetDoctor.Models.SolutionSnapshot snapshot, CliOptions opt
     return 0;
 }
 
+static int RunAlignTfm(NuGetDoctor.Models.SolutionSnapshot snapshot, CliOptions options)
+{
+    var aligner = new TargetFrameworkAligner();
+    var result = aligner.Align(snapshot, options.ToFramework, dryRun: options.DryRun);
+
+    if (result.Target is null || (result.Changes.Count == 0 && result.Skipped.Count == 0))
+    {
+        var already = result.Target is null ? "" : $" on {Markup.Escape(result.Target)}";
+        AnsiConsole.MarkupLine($"[green]All single-target projects are already aligned{already}![/]");
+        return 0;
+    }
+
+    var reason = result.TargetWasChosenAutomatically
+        ? "most common framework, newest on a tie; override with --to"
+        : "set with --to";
+    AnsiConsole.MarkupLine($"[bold]Target framework:[/] [green]{Markup.Escape(result.Target)}[/] [grey]({reason})[/]");
+    AnsiConsole.WriteLine();
+
+    if (result.Changes.Count > 0)
+    {
+        var title = options.DryRun
+            ? "[yellow]Dry-Run: Planned TargetFramework Changes[/]"
+            : "[green]Applied TargetFramework Changes[/]";
+
+        var table = new Table()
+            .Border(TableBorder.Rounded)
+            .Title(title)
+            .AddColumn("Project")
+            .AddColumn("Old")
+            .AddColumn("New");
+
+        foreach (var change in result.Changes)
+        {
+            table.AddRow(
+                Markup.Escape(change.ProjectRelativePath),
+                $"[red]{Markup.Escape(change.OldFramework)}[/]",
+                $"[green]{Markup.Escape(change.NewFramework)}[/]");
+        }
+
+        AnsiConsole.Write(table);
+    }
+
+    if (result.Skipped.Count > 0)
+    {
+        var skippedTable = new Table()
+            .Border(TableBorder.Rounded)
+            .Title("[yellow]Skipped (left unchanged)[/]")
+            .AddColumn("Project")
+            .AddColumn("Current")
+            .AddColumn("Why");
+
+        foreach (var skip in result.Skipped)
+        {
+            skippedTable.AddRow(
+                Markup.Escape(skip.ProjectRelativePath),
+                Markup.Escape(skip.CurrentFramework),
+                Markup.Escape(skip.Reason));
+        }
+
+        AnsiConsole.Write(skippedTable);
+    }
+
+    if (options.DryRun && result.Changes.Count > 0)
+    {
+        AnsiConsole.MarkupLine("[grey]No files were modified. Re-run without --dry-run to apply changes.[/]");
+    }
+    else if (result.Changes.Count > 0)
+    {
+        AnsiConsole.MarkupLine("[grey]Run 'dotnet build' to confirm the solution still compiles on the new framework.[/]");
+    }
+
+    return 0;
+}
+
 static int RunMigrateCpm(NuGetDoctor.Models.SolutionSnapshot snapshot, CliOptions options)
 {
     var migrator = new CpmMigrator();
@@ -281,6 +356,7 @@ static void PrintHelp()
         COMMANDS:
           check [path]          Diagnose NuGet drift, duplicates, CPM, and TFM hygiene (default)
           align [path]          Align drifted NuGet versions across .csproj files to highest SemVer
+          align-tfm [path]      Align <TargetFramework> across projects (most common, or --to <tfm>)
           migrate-cpm [path]    Migrate solution to Central Package Management (Directory.Packages.props)
           prune [path]          Remove unused Directory.Packages.props entries & duplicate PackageReferences
           init [path]           Create a starter .nugetdoctor.json configuration file
@@ -290,7 +366,8 @@ static void PrintHelp()
           -c, --config <path>   Path to a .nugetdoctor.json configuration file
           --check-updates       Query NuGet.org for outdated (ND009), deprecated (ND010), & CVEs (ND011)
           --strict              Exit with code 1 on warnings as well as errors
-          --dry-run             Preview changes for 'align', 'migrate-cpm', or 'prune' without editing files
+          --to <tfm>            Target framework for 'align-tfm' (e.g. net10.0); default: most common
+          --dry-run             Preview changes for 'align', 'align-tfm', 'migrate-cpm', or 'prune' without editing files
           -h, --help            Show help information
           -v, --version         Show version number
 
@@ -299,6 +376,8 @@ static void PrintHelp()
           nuget-doctor check . --check-updates
           nuget-doctor check . --format markdown --strict
           nuget-doctor align . --dry-run
+          nuget-doctor align-tfm . --dry-run
+          nuget-doctor align-tfm . --to net11.0
           nuget-doctor migrate-cpm . --dry-run
           nuget-doctor prune . --dry-run
           nuget-doctor init .

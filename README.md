@@ -61,6 +61,20 @@ nuget-doctor align . --dry-run
 nuget-doctor align .
 ```
 
+### Align Target Frameworks (`align-tfm`)
+```bash
+# Preview which projects move to the solution's most common <TargetFramework>
+nuget-doctor align-tfm . --dry-run
+
+# Apply (newest framework wins on a tie)
+nuget-doctor align-tfm .
+
+# Or move every single-target project to a framework you choose
+nuget-doctor align-tfm . --to net11.0
+```
+
+`align-tfm` only edits a `<TargetFramework>` written directly in a `.csproj`, and changes nothing else in the file. Projects that inherit their framework from `Directory.Build.props`, set it through an MSBuild property or a condition, or multi-target with `<TargetFrameworks>` are listed as skipped with the reason, and left for you to change.
+
 ### Migrate to Central Package Management (`migrate-cpm`)
 ```bash
 # Preview Directory.Packages.props creation & .csproj cleanup
@@ -158,7 +172,7 @@ Upload `NuGetDoctor` findings (including `ND011` CVEs) directly into GitHub's **
 | `ND001` | NuGet Version Drift | Error | Flags packages referenced with multiple different versions across `.csproj` files. |
 | `ND002` | Duplicate Package Reference | Warning | Flags duplicate `<PackageReference>` entries inside the same `.csproj`. |
 | `ND003` | Central Package Management | Info / Error | Recommends CPM for multi-project solutions, and catches inline `Version` conflicts (`NU1008`) or missing `<PackageVersion>` entries when CPM is enabled. |
-| `ND004` | Target Framework Consistency | Warning | Flags inconsistent `<TargetFramework>` versions across projects and warns on End-of-Life `.NET` versions. |
+| `ND004` | Target Framework Consistency | Warning | Flags inconsistent `<TargetFramework>` versions across projects (naming the projects out of line) and warns on End-of-Life `.NET` versions. Fix with `align-tfm`. |
 | `ND005` | C# Project Hygiene | Info | Flags projects missing `<Nullable>enable</Nullable>`. |
 | `ND006` | Unused Central Package Version | Warning | Flags `<PackageVersion>` entries in `Directory.Packages.props` not referenced by any project. |
 | `ND007` | Prerelease Package in Production | Warning | Flags prerelease (`-alpha`, `-beta`, `-rc`, `-preview`) packages in non-test projects. |

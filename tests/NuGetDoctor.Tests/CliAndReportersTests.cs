@@ -31,6 +31,26 @@ public sealed class CliAndReportersTests
     }
 
     [Fact]
+    public void CliParser_ParsesAlignTfmWithTarget()
+    {
+        var opts = CliParser.Parse(["align-tfm", ".", "--to", "net11.0", "--dry-run"]);
+
+        Assert.Null(opts.ErrorMessage);
+        Assert.Equal("align-tfm", opts.Command);
+        Assert.Equal("net11.0", opts.ToFramework);
+        Assert.True(opts.DryRun);
+    }
+
+    [Theory]
+    [InlineData("check", "--to", "net10.0")]
+    [InlineData("align-tfm", "--to", "10.0")]
+    [InlineData("align-tfm", "--to")]
+    public void CliParser_RejectsInvalidToUsage(params string[] args)
+    {
+        Assert.NotNull(CliParser.Parse(args).ErrorMessage);
+    }
+
+    [Fact]
     public void CliParser_ReturnsErrorOnInvalidFormat()
     {
         var opts = CliParser.Parse(["check", "--format", "xml"]);

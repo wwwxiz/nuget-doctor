@@ -194,80 +194,34 @@ public sealed class TargetFrameworkCheck : IDiagnosticCheck
         }
 
         // Check for inconsistent single-target frameworks across projects.
-        var primaryTfms = snapshot.Projects
-            .Where(p => p.TargetFrameworks.Count == 1)
-            .GroupBy(p => p.TargetFrameworks[0], StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        if (primaryTfms.Count > 1)
+        var plan = TargetFrameworkPlanner.Plan(snapshot.Projects);
+        if (plan is not null)
         {
-            // Most common framework wins; on a tie, prefer the newest framework.
-            var ordered = primaryTfms
-                .OrderByDescending(g => g.Count())
-                .ThenByDescending(g => ParseFrameworkVersion(g.Key))
-                .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            var target = ordered[0];
-            var isTie = ordered[1].Count() == target.Count();
-
-            var outliers = ordered
-                .Skip(1)
-                .SelectMany(g => g)
-                .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
             var breakdown = string.Join(
                 ", ",
-                ordered.Select(g => $"{g.Key} ({g.Count()} project(s))"));
+                plan.Groups.Select(g => $"{g.Key} ({g.Count()} project(s))"));
 
             const int maxNamed = 5;
             var outlierNames = string.Join(
                 ", ",
-                outliers.Take(maxNamed).Select(p => $"{p.Name} ({p.TargetFrameworks[0]})"));
-            if (outliers.Count > maxNamed)
+                plan.Outliers.Take(maxNamed).Select(p => $"{p.Name} ({p.TargetFrameworks[0]})"));
+            if (plan.Outliers.Count > maxNamed)
             {
-                outlierNames += $", and {outliers.Count - maxNamed} more";
+                outlierNames += $", and {plan.Outliers.Count - maxNamed} more";
             }
 
-            var basis = isTie
-                ? $"No single majority; the newest framework is {target.Key}"
-                : $"Most projects target {target.Key}";
+            var basis = plan.IsTie
+                ? $"No single majority; the newest framework is {plan.Target}"
+                : $"Most projects target {plan.Target}";
 
             yield return new DiagnosticIssue(
                 Code: Code,
                 Title: "Inconsistent target frameworks across solution",
                 Severity: DiagnosticSeverity.Warning,
                 Message: $"Projects target different .NET versions: {breakdown}. {basis}; out of line: {outlierNames}.",
-                Suggestion: $"Set <TargetFramework>{target.Key}</TargetFramework> in the project(s) listed, or define it once in Directory.Build.props and remove it from each .csproj.",
-                AffectedFiles: outliers.Select(p => p.RelativePath).ToList());
+                Suggestion: $"Run `nuget-doctor align-tfm` to set <TargetFramework>{plan.Target}</TargetFramework> in the project(s) listed, or define it once in Directory.Build.props and remove it from each .csproj.",
+                AffectedFiles: plan.Outliers.Select(p => p.RelativePath).ToList());
         }
-    }
-
-    /// <summary>
-    /// Extracts a comparable version from a TFM such as "net10.0" or "netcoreapp3.1".
-    /// Unknown or non-.NET (Core) monikers such as "netstandard2.0" sort lowest.
-    /// </summary>
-    private static Version ParseFrameworkVersion(string tfm)
-    {
-        var value = tfm.ToLowerInvariant();
-
-        // Strip an OS suffix such as "net10.0-windows".
-        var dash = value.IndexOf('-');
-        if (dash >= 0)
-        {
-            value = value[..dash];
-        }
-
-        string? numeric = value.StartsWith("netcoreapp", StringComparison.Ordinal)
-            ? value["netcoreapp".Length..]
-            : value.StartsWith("net", StringComparison.Ordinal) && value.Contains('.')
-                ? value["net".Length..]
-                : null;
-
-        return numeric is not null && Version.TryParse(numeric, out var version)
-            ? version
-            : new Version(0, 0);
     }
 }
 

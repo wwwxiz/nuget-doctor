@@ -166,6 +166,140 @@ public sealed class FixersTests : IDisposable
         Assert.Empty(report.Issues);
     }
 
+    [Fact]
+    public void TargetFrameworkAligner_DryRunThenApply_MovesOutlierToMajority()
+    {
+        WriteFile("src/A/A.csproj", Tfm("net10.0"));
+        WriteFile("src/B/B.csproj", Tfm("net10.0"));
+        WriteFile("practice/C/C.csproj", Tfm("net11.0"));
+        var original = File.ReadAllText(Path.Combine(_tempRoot, "practice/C/C.csproj"));
+
+        var scanner = new SolutionScanner();
+        var aligner = new TargetFrameworkAligner();
+
+        var dry = aligner.Align(scanner.Scan(_tempRoot), dryRun: true);
+        Assert.Equal("net10.0", dry.Target);
+        Assert.True(dry.TargetWasChosenAutomatically);
+        var change = Assert.Single(dry.Changes);
+        Assert.EndsWith("C.csproj", change.ProjectRelativePath);
+        Assert.Equal("net11.0", change.OldFramework);
+        Assert.Empty(dry.Skipped);
+        Assert.Equal(original, File.ReadAllText(Path.Combine(_tempRoot, "practice/C/C.csproj")));
+
+        aligner.Align(scanner.Scan(_tempRoot));
+
+        // Only the framework value changes; everything else is byte-for-byte the same.
+        Assert.Equal(
+            original.Replace("net11.0", "net10.0"),
+            File.ReadAllText(Path.Combine(_tempRoot, "practice/C/C.csproj")));
+
+        var report = new DiagnosticEngine().Analyze(scanner.Scan(_tempRoot));
+        Assert.DoesNotContain(report.Issues, i => i.Code == "ND004");
+
+        var again = aligner.Align(scanner.Scan(_tempRoot));
+        Assert.Null(again.Target);
+    }
+
+    [Fact]
+    public void TargetFrameworkAligner_ExplicitTarget_MovesEveryOtherProject()
+    {
+        WriteFile("src/A/A.csproj", Tfm("net10.0"));
+        WriteFile("src/B/B.csproj", Tfm("net10.0"));
+        WriteFile("src/C/C.csproj", Tfm("net11.0"));
+        WriteFile("src/Lib/Lib.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+              </PropertyGroup>
+            </Project>
+            """);
+
+        var result = new TargetFrameworkAligner().Align(new SolutionScanner().Scan(_tempRoot), "net11.0");
+
+        Assert.Equal("net11.0", result.Target);
+        Assert.False(result.TargetWasChosenAutomatically);
+        Assert.Equal(2, result.Changes.Count);
+        Assert.All(result.Changes, c => Assert.Equal("net10.0", c.OldFramework));
+        var skip = Assert.Single(result.Skipped);
+        Assert.EndsWith("Lib.csproj", skip.ProjectRelativePath);
+        Assert.Contains("Multi-targets", skip.Reason);
+        Assert.Contains("<TargetFramework>net11.0</TargetFramework>", File.ReadAllText(Path.Combine(_tempRoot, "src/A/A.csproj")));
+    }
+
+    [Fact]
+    public void TargetFrameworkAligner_SkipsInheritedAndPropertyBasedFrameworks()
+    {
+        WriteFile("src/A/A.csproj", Tfm("net10.0"));
+        WriteFile("src/B/B.csproj", Tfm("net10.0"));
+        WriteFile("src/C/C.csproj", Tfm("net10.0"));
+
+        // Inherits net8.0 from its own Directory.Build.props.
+        WriteFile("legacy/Directory.Build.props", """
+            <Project>
+              <PropertyGroup>
+                <TargetFramework>net8.0</TargetFramework>
+              </PropertyGroup>
+            </Project>
+            """);
+        WriteFile("legacy/Old/Old.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+            </Project>
+            """);
+
+        // Framework computed from an MSBuild property.
+        WriteFile("tools/Gen/Gen.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <ToolTfm>net9.0</ToolTfm>
+                <TargetFramework>$(ToolTfm)</TargetFramework>
+              </PropertyGroup>
+            </Project>
+            """);
+
+        var oldBefore = File.ReadAllText(Path.Combine(_tempRoot, "legacy/Old/Old.csproj"));
+        var genBefore = File.ReadAllText(Path.Combine(_tempRoot, "tools/Gen/Gen.csproj"));
+
+        var result = new TargetFrameworkAligner().Align(new SolutionScanner().Scan(_tempRoot));
+
+        Assert.Equal("net10.0", result.Target);
+        Assert.Empty(result.Changes);
+        Assert.Contains(result.Skipped, s => s.ProjectRelativePath.EndsWith("Old.csproj") && s.Reason.Contains("inherited"));
+        Assert.Contains(result.Skipped, s => s.ProjectRelativePath.EndsWith("Gen.csproj") && s.Reason.Contains("MSBuild property"));
+        Assert.Equal(oldBefore, File.ReadAllText(Path.Combine(_tempRoot, "legacy/Old/Old.csproj")));
+        Assert.Equal(genBefore, File.ReadAllText(Path.Combine(_tempRoot, "tools/Gen/Gen.csproj")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TargetFrameworkAligner_PreservesBomAndLineEndings(bool withBom)
+    {
+        WriteFile("src/A/A.csproj", Tfm("net10.0"));
+        WriteFile("src/B/B.csproj", Tfm("net10.0"));
+
+        var path = Path.Combine(_tempRoot, "src/C/C.csproj");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var content = Tfm("net8.0").ReplaceLineEndings("\r\n");
+        File.WriteAllText(path, content, new System.Text.UTF8Encoding(withBom));
+
+        new TargetFrameworkAligner().Align(new SolutionScanner().Scan(_tempRoot));
+
+        var bytes = File.ReadAllBytes(path);
+        var hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+        Assert.Equal(withBom, hasBom);
+        Assert.Equal(content.Replace("net8.0", "net10.0"), File.ReadAllText(path));
+    }
+
+    private static string Tfm(string tfm) => $"""
+        <Project Sdk="Microsoft.NET.Sdk">
+          <PropertyGroup>
+            <TargetFramework>{tfm}</TargetFramework>
+            <Nullable>enable</Nullable>
+            <ImplicitUsings>enable</ImplicitUsings>
+          </PropertyGroup>
+        </Project>
+        """;
+
     private void WriteFile(string relativePath, string content)
     {
         var fullPath = Path.Combine(_tempRoot, relativePath);

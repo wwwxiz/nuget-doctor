@@ -1,3 +1,5 @@
+using NuGetDoctor.Fixers;
+
 namespace NuGetDoctor.Cli;
 
 public enum OutputFormat
@@ -18,7 +20,8 @@ public sealed record CliOptions(
     bool ShowVersion,
     string? ConfigPath = null,
     bool CheckUpdates = false,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    string? ToFramework = null);
 
 /// <summary>
 /// Lightweight, zero-dependency CLI argument parser for NuGetDoctor.
@@ -29,6 +32,7 @@ public static class CliParser
     {
         "check",
         "align",
+        "align-tfm",
         "migrate-cpm",
         "prune",
         "init"
@@ -45,6 +49,7 @@ public static class CliParser
         var showVersion = false;
         var checkUpdates = false;
         string? configPath = null;
+        string? toFramework = null;
         var positionalCount = 0;
 
         for (var i = 0; i < args.Length; i++)
@@ -93,6 +98,24 @@ public static class CliParser
                 continue;
             }
 
+            if (arg is "--to")
+            {
+                if (i + 1 >= args.Length)
+                {
+                    return new CliOptions(command, targetPath, format, strict, dryRun, false, false, configPath, checkUpdates,
+                        "Missing value for --to. Expected a target framework such as net10.0.");
+                }
+
+                toFramework = args[++i];
+                if (!TargetFrameworkAligner.IsValidFramework(toFramework))
+                {
+                    return new CliOptions(command, targetPath, format, strict, dryRun, false, false, configPath, checkUpdates,
+                        $"Invalid --to value '{toFramework}'. Expected a target framework such as net10.0 or net10.0-windows.");
+                }
+
+                continue;
+            }
+
             if (arg is "-f" or "--format")
             {
                 if (i + 1 >= args.Length)
@@ -129,6 +152,13 @@ public static class CliParser
             }
         }
 
-        return new CliOptions(command, targetPath, format, strict, dryRun, showHelp, showVersion, configPath, checkUpdates);
+        if (toFramework is not null && command != "align-tfm")
+        {
+            return new CliOptions(command, targetPath, format, strict, dryRun, false, false, configPath, checkUpdates,
+                "--to can only be used with the 'align-tfm' command.");
+        }
+
+        return new CliOptions(command, targetPath, format, strict, dryRun, showHelp, showVersion, configPath, checkUpdates,
+            ToFramework: toFramework);
     }
 }

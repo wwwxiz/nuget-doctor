@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A mistyped or unknown command no longer silently runs `check`. `nuget-doctor algin-tfm .` used to treat the typo as a path, replace it with `.`, and exit 0. It now fails with `Unknown command 'algin-tfm'` and lists the valid commands. A lone word that is neither a command nor an existing path, or a second path argument, is also rejected with a clear error (exit code 2).
+
 ## [1.4.0] - 2026-12-14
 
 ### Added

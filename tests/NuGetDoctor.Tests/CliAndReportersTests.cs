@@ -51,6 +51,65 @@ public sealed class CliAndReportersTests
     }
 
     [Fact]
+    public void CliParser_RejectsMistypedCommandFollowedByPath()
+    {
+        var opts = CliParser.Parse(["algin-tfm", ".", "--dry-run"]);
+
+        Assert.NotNull(opts.ErrorMessage);
+        Assert.Contains("Unknown command 'algin-tfm'", opts.ErrorMessage);
+        Assert.Contains("align-tfm", opts.ErrorMessage);
+    }
+
+    [Fact]
+    public void CliParser_RejectsLoneUnknownWordThatIsNotAPath()
+    {
+        var opts = CliParser.Parse(["algin-tfm"]);
+
+        Assert.NotNull(opts.ErrorMessage);
+        Assert.Contains("not a command or an existing path", opts.ErrorMessage);
+    }
+
+    [Fact]
+    public void CliParser_RejectsSecondPath()
+    {
+        var opts = CliParser.Parse(["check", "./repo", "extra"]);
+
+        Assert.NotNull(opts.ErrorMessage);
+        Assert.Contains("Unexpected argument 'extra'", opts.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("./some/repo")]
+    public void CliParser_PathWithoutCommand_DefaultsToCheck(string path)
+    {
+        var opts = CliParser.Parse([path]);
+
+        Assert.Null(opts.ErrorMessage);
+        Assert.Equal("check", opts.Command);
+        Assert.Equal(path, opts.TargetPath);
+    }
+
+    [Fact]
+    public void CliParser_ExistingDirectoryNamedLikeACommand_IsAcceptedAsPath()
+    {
+        var name = $"repo-{Guid.NewGuid():N}";
+        Directory.CreateDirectory(name);
+        try
+        {
+            var opts = CliParser.Parse([name]);
+
+            Assert.Null(opts.ErrorMessage);
+            Assert.Equal("check", opts.Command);
+            Assert.Equal(name, opts.TargetPath);
+        }
+        finally
+        {
+            Directory.Delete(name);
+        }
+    }
+
+    [Fact]
     public void CliParser_ReturnsErrorOnInvalidFormat()
     {
         var opts = CliParser.Parse(["check", "--format", "xml"]);

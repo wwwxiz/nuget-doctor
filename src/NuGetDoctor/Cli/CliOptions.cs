@@ -38,6 +38,12 @@ public static class CliParser
         "init"
     };
 
+    private const string CommandListHint =
+        "Commands: check, align, align-tfm, migrate-cpm, prune, init. Run `nuget-doctor --help` for usage.";
+
+    private static bool LooksLikeCommandName(string arg)
+        => arg.Length > 0 && arg.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
+
     public static CliOptions Parse(string[] args)
     {
         var command = "check";
@@ -50,7 +56,8 @@ public static class CliParser
         var checkUpdates = false;
         string? configPath = null;
         string? toFramework = null;
-        var positionalCount = 0;
+        var commandGiven = false;
+        string? pathArg = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -140,16 +147,33 @@ public static class CliParser
                     $"Unknown option '{arg}'. Run `nuget-doctor --help` for usage.");
             }
 
-            if (positionalCount == 0 && KnownCommands.Contains(arg))
+            if (!commandGiven && pathArg is null && KnownCommands.Contains(arg))
             {
                 command = arg.ToLowerInvariant();
-                positionalCount++;
+                commandGiven = true;
+            }
+            else if (pathArg is null)
+            {
+                pathArg = arg;
+                targetPath = arg;
             }
             else
             {
-                targetPath = arg;
-                positionalCount++;
+                // A second path-like argument used to silently replace the first, so a mistyped
+                // command (`nuget-doctor algin-tfm .`) ran `check` and exited 0.
+                var message = commandGiven
+                    ? $"Unexpected argument '{arg}'. Only one path can be given."
+                    : $"Unknown command '{pathArg}'. {CommandListHint}";
+                return new CliOptions(command, targetPath, format, strict, dryRun, false, false, configPath, checkUpdates, message);
             }
+        }
+
+        // A lone unknown word that is not an existing path is almost certainly a mistyped command.
+        if (!commandGiven && pathArg is not null && LooksLikeCommandName(pathArg)
+            && !Directory.Exists(pathArg) && !File.Exists(pathArg))
+        {
+            return new CliOptions(command, targetPath, format, strict, dryRun, false, false, configPath, checkUpdates,
+                $"'{pathArg}' is not a command or an existing path. {CommandListHint}");
         }
 
         if (toFramework is not null && command != "align-tfm")

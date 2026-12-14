@@ -129,4 +129,34 @@ public sealed class CliAndReportersTests
         Assert.Equal(2, doc.RootElement.GetProperty("projectCount").GetInt32());
         Assert.True(doc.RootElement.GetProperty("usesCentralPackageManagement").GetBoolean());
     }
+
+    [Fact]
+    public void MarkdownReporter_ListsAffectedFiles_CappedAtFive()
+    {
+        var files = Enumerable.Range(1, 7).Select(i => $"src/P{i}/P{i}.csproj").ToList();
+        var report = new DiagnosticReport(
+            RootDirectory: "/repo",
+            TimestampUtc: DateTimeOffset.UtcNow,
+            ProjectCount: 7,
+            TotalPackageReferences: 0,
+            UniquePackageCount: 0,
+            UsesCentralPackageManagement: false,
+            Issues:
+            [
+                new DiagnosticIssue(
+                    Code: "ND004",
+                    Title: "Inconsistent target frameworks across solution",
+                    Severity: DiagnosticSeverity.Warning,
+                    Message: "Mixed frameworks.",
+                    Suggestion: "Set <TargetFramework>net10.0</TargetFramework>.",
+                    AffectedFiles: files)
+            ]);
+
+        var markdown = MarkdownReporter.Format(report);
+
+        Assert.Contains("Files: `src/P1/P1.csproj`", markdown);
+        Assert.Contains("`src/P5/P5.csproj`, and 2 more", markdown);
+        Assert.DoesNotContain("src/P6/P6.csproj", markdown);
+        Assert.Contains("&lt;TargetFramework&gt;net10.0", markdown);
+    }
 }

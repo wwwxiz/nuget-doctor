@@ -64,6 +64,11 @@ public static class TerminalReporter
             };
 
             var details = $"[bold]{Markup.Escape(issue.Title)}[/]\n{Markup.Escape(issue.Message)}";
+            if (issue.AffectedFiles.Count > 0)
+            {
+                details += $"\n[grey]Files: {Markup.Escape(FormatFileList(issue.AffectedFiles))}[/]";
+            }
+
             if (!string.IsNullOrWhiteSpace(issue.Suggestion))
             {
                 details += $"\n[grey]Fix: {Markup.Escape(issue.Suggestion)}[/]";
@@ -76,5 +81,14 @@ public static class TerminalReporter
         }
 
         output.Write(table);
+    }
+
+    /// <summary>
+    /// Joins file paths for display, capping the list so a solution-wide issue stays readable.
+    /// </summary>
+    internal static string FormatFileList(IReadOnlyList<string> files, int max = 5)
+    {
+        var shown = string.Join(", ", files.Take(max));
+        return files.Count > max ? $"{shown}, and {files.Count - max} more" : shown;
     }
 }

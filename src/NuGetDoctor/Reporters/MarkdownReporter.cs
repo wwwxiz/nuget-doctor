@@ -51,13 +51,27 @@ public static class MarkdownReporter
                 _ => "ℹ️ Info"
             };
 
-            var message = EscapeTableCell($"**{issue.Title}** — {issue.Message}");
-            var suggestion = EscapeTableCell(issue.Suggestion ?? "—");
+            var text = EscapeHtml($"**{issue.Title}** — {issue.Message}");
+            if (issue.AffectedFiles.Count > 0)
+            {
+                text += $"<br>Files: {string.Join(", ", issue.AffectedFiles.Take(5).Select(f => $"`{f}`"))}";
+                if (issue.AffectedFiles.Count > 5)
+                {
+                    text += $", and {issue.AffectedFiles.Count - 5} more";
+                }
+            }
+
+            var message = EscapeTableCell(text);
+            var suggestion = EscapeTableCell(EscapeHtml(issue.Suggestion ?? "—"));
             sb.AppendLine($"| `{issue.Code}` | {sev} | {message} | {suggestion} |");
         }
 
         return sb.ToString();
     }
+
+    // GitHub renders raw <Tags> in table cells as HTML and hides them, e.g. "<TargetFramework>".
+    private static string EscapeHtml(string text)
+        => text.Replace("<", "&lt;").Replace(">", "&gt;");
 
     private static string EscapeTableCell(string text)
         => text.Replace("|", "\\|").Replace("\r", "").Replace("\n", " ");

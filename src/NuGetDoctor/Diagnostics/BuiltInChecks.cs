@@ -201,18 +201,73 @@ public sealed class TargetFrameworkCheck : IDiagnosticCheck
 
         if (primaryTfms.Count > 1)
         {
+            // Most common framework wins; on a tie, prefer the newest framework.
+            var ordered = primaryTfms
+                .OrderByDescending(g => g.Count())
+                .ThenByDescending(g => ParseFrameworkVersion(g.Key))
+                .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var target = ordered[0];
+            var isTie = ordered[1].Count() == target.Count();
+
+            var outliers = ordered
+                .Skip(1)
+                .SelectMany(g => g)
+                .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             var breakdown = string.Join(
                 ", ",
-                primaryTfms.Select(g => $"{g.Key} ({g.Count()} project(s))"));
+                ordered.Select(g => $"{g.Key} ({g.Count()} project(s))"));
+
+            const int maxNamed = 5;
+            var outlierNames = string.Join(
+                ", ",
+                outliers.Take(maxNamed).Select(p => $"{p.Name} ({p.TargetFrameworks[0]})"));
+            if (outliers.Count > maxNamed)
+            {
+                outlierNames += $", and {outliers.Count - maxNamed} more";
+            }
+
+            var basis = isTie
+                ? $"No single majority; the newest framework is {target.Key}"
+                : $"Most projects target {target.Key}";
 
             yield return new DiagnosticIssue(
                 Code: Code,
                 Title: "Inconsistent target frameworks across solution",
                 Severity: DiagnosticSeverity.Warning,
-                Message: $"Projects target different .NET versions: {breakdown}.",
-                Suggestion: "Align <TargetFramework> across projects or centralize it in Directory.Build.props.",
-                AffectedFiles: snapshot.Projects.Select(p => p.RelativePath).ToList());
+                Message: $"Projects target different .NET versions: {breakdown}. {basis}; out of line: {outlierNames}.",
+                Suggestion: $"Set <TargetFramework>{target.Key}</TargetFramework> in the project(s) listed, or define it once in Directory.Build.props and remove it from each .csproj.",
+                AffectedFiles: outliers.Select(p => p.RelativePath).ToList());
         }
+    }
+
+    /// <summary>
+    /// Extracts a comparable version from a TFM such as "net10.0" or "netcoreapp3.1".
+    /// Unknown or non-.NET (Core) monikers such as "netstandard2.0" sort lowest.
+    /// </summary>
+    private static Version ParseFrameworkVersion(string tfm)
+    {
+        var value = tfm.ToLowerInvariant();
+
+        // Strip an OS suffix such as "net10.0-windows".
+        var dash = value.IndexOf('-');
+        if (dash >= 0)
+        {
+            value = value[..dash];
+        }
+
+        string? numeric = value.StartsWith("netcoreapp", StringComparison.Ordinal)
+            ? value["netcoreapp".Length..]
+            : value.StartsWith("net", StringComparison.Ordinal) && value.Contains('.')
+                ? value["net".Length..]
+                : null;
+
+        return numeric is not null && Version.TryParse(numeric, out var version)
+            ? version
+            : new Version(0, 0);
     }
 }
 

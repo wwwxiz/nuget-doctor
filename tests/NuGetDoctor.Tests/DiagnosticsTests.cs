@@ -144,6 +144,50 @@ public sealed class DiagnosticsTests : IDisposable
     }
 
     [Fact]
+    public void Analyze_InconsistentTfm_NamesOnlyOutlierProjects_ND004()
+    {
+        WriteProject("src/Api/Api.csproj", TfmProject("net10.0"));
+        WriteProject("tests/Api.Tests/Api.Tests.csproj", TfmProject("net10.0"));
+        WriteProject("practice/Calculator/Calculator.csproj", TfmProject("net11.0"));
+
+        var report = ScanAndAnalyze();
+
+        var issue = Assert.Single(report.Issues, i => i.Code == "ND004" && i.Title.Contains("Inconsistent"));
+        Assert.Contains("Most projects target net10.0", issue.Message);
+        Assert.Contains("Calculator (net11.0)", issue.Message);
+        Assert.DoesNotContain("Api (", issue.Message);
+        Assert.Contains("<TargetFramework>net10.0</TargetFramework>", issue.Suggestion);
+
+        var file = Assert.Single(issue.AffectedFiles);
+        Assert.EndsWith("Calculator.csproj", file);
+    }
+
+    [Fact]
+    public void Analyze_InconsistentTfm_TiePrefersNewestFramework_ND004()
+    {
+        WriteProject("src/Legacy/Legacy.csproj", TfmProject("net8.0"));
+        WriteProject("src/Modern/Modern.csproj", TfmProject("net10.0"));
+
+        var report = ScanAndAnalyze();
+
+        var issue = Assert.Single(report.Issues, i => i.Code == "ND004" && i.Title.Contains("Inconsistent"));
+        Assert.Contains("newest framework is net10.0", issue.Message);
+        Assert.Contains("Legacy (net8.0)", issue.Message);
+        var file = Assert.Single(issue.AffectedFiles);
+        Assert.EndsWith("Legacy.csproj", file);
+    }
+
+    private static string TfmProject(string tfm) => $"""
+        <Project Sdk="Microsoft.NET.Sdk">
+          <PropertyGroup>
+            <TargetFramework>{tfm}</TargetFramework>
+            <Nullable>enable</Nullable>
+            <ImplicitUsings>enable</ImplicitUsings>
+          </PropertyGroup>
+        </Project>
+        """;
+
+    [Fact]
     public void Analyze_CleanCpmSolution_HasZeroIssues()
     {
         WriteFile("Directory.Packages.props", """

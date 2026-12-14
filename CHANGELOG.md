@@ -5,6 +5,12 @@ All notable changes to **NuGetDoctor** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- `ND004` (**Inconsistent target frameworks**) now names the projects that are out of line and the framework they should move to (the most common one, or the newest on a tie). Its affected files list only those outlier projects instead of every project in the solution.
+- Terminal and Markdown reports now show each issue's affected files (up to 5, then "and N more"); previously only SARIF output included them.
+
 ## [1.3.1] - 2026-12-14
 
 ### Fixed
